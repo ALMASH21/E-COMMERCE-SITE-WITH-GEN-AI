@@ -1,16 +1,16 @@
 import { useMemo, useState } from "react";
 import Icon from "./components/Icon.jsx";
+import formatCurrency from "./currency.js";
 
 const filterGroups = {
-  category: ["Bags", "Textiles", "Belts", "Eyewear", "Home", "Beauty", "Objects"],
-  price: ["Under $100", "$100–$250", "Over $250"],
+  price: ["Under ₹100", "₹100–₹250", "Over ₹250"],
   color: ["Sand", "Ivory", "Blush", "Olive", "Terracotta"],
 };
 
 const priceMatches = {
-  "Under $100": (price) => price < 100,
-  "$100–$250": (price) => price >= 100 && price <= 250,
-  "Over $250": (price) => price > 250,
+  "Under ₹100": (price) => price < 100,
+  "₹100–₹250": (price) => price >= 100 && price <= 250,
+  "Over ₹250": (price) => price > 250,
 };
 
 function ProductTile({ product, isFavorite, onToggleFavorite, onQuickAdd, onOpenProduct }) {
@@ -69,7 +69,7 @@ function ProductTile({ product, isFavorite, onToggleFavorite, onQuickAdd, onOpen
             {product.name}
           </button>
         </div>
-        <span className="listing-price">${product.price}</span>
+        <span className="listing-price">{formatCurrency(product.price)}</span>
       </div>
       <p className="listing-rating"><Icon name="star" size={13} /> {product.rating}</p>
     </article>
@@ -116,13 +116,21 @@ export default function ProductListing({
     color: true,
     availability: true,
   });
+  const categories = useMemo(
+    () => [...new Set(products.map((product) => product.category?.trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b)),
+    [products],
+  );
 
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
     const filtered = products.filter((product) => {
       const matchesCategory =
-        selectedCategories.length === 0 || selectedCategories.includes(product.category);
-      const matchesPrice = !selectedPrice || priceMatches[selectedPrice](product.price);
+        selectedCategories.length === 0 ||
+        selectedCategories.some((category) => category.toLowerCase() === product.category?.trim().toLowerCase());
+      const price = Number(product.price);
+      const matchesPrice =
+        !selectedPrice || (Number.isFinite(price) && priceMatches[selectedPrice](price));
       const matchesColor =
         selectedColors.length === 0 || selectedColors.includes(product.color);
       const matchesStock = !inStock || product.inStock;
@@ -201,7 +209,7 @@ export default function ProductListing({
           <h1>Accessories</h1>
           <p className="listing-description">The finishing pieces, chosen with intention.</p>
         </div>
-        <span className="listing-count">{products.length} pieces</span>
+        <span className="listing-count">{visibleProducts.length} pieces</span>
       </section>
 
       <div className="listing-toolbar">
@@ -223,8 +231,8 @@ export default function ProductListing({
               onChange={(event) => handleToolbarCategory(event.target.value)}
               value={selectedCategories.length === 1 ? selectedCategories[0] : "all"}
             >
-              <option value="all">All accessories</option>
-              {filterGroups.category.map((item) => <option key={item} value={item}>{item}</option>)}
+              <option value="all">All categories</option>
+              {categories.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
             <Icon name="chevronDown" size={14} />
           </label>
@@ -282,7 +290,7 @@ export default function ProductListing({
             </div>
 
             <FilterSection name="category" title="Category" open={openSections.category} onToggle={toggleSection}>
-              {filterGroups.category.map((item) => (
+              {categories.map((item) => (
                 <label className="filter-choice" key={item}>
                   <input
                     checked={selectedCategories.includes(item)}
@@ -386,7 +394,7 @@ export default function ProductListing({
             </div>
           )}
 
-          <p className="listing-bottom-note">Showing {products.length} considered accessories</p>
+          <p className="listing-bottom-note">Showing {visibleProducts.length} considered accessories</p>
         </section>
       </div>
     </main>
