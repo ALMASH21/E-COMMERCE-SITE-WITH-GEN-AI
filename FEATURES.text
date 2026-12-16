@@ -1,0 +1,38 @@
+FasGifts Project Features
+========================
+
+Customer storefront
+- Browse, search, and view active catalog products with prices and availability.
+- Display catalog prices, order totals, and advisor comparisons in Indian rupees (INR).
+- Register and sign in with email/password or Google OAuth.
+- Manage a wishlist and shopping bag.
+- Place orders using current catalog prices and inventory.
+- Review personal order history and shipment tracking details.
+
+Owner workspace
+- View sales, order, customer, product, category, and low-stock dashboard metrics.
+- Create and edit products, including descriptions, features, specifications, color, and care instructions.
+- Manage product inventory and availability.
+- Review customer orders and update shipment status.
+- Add a carrier, tracking number, and optional HTTPS tracking link to shipped orders.
+
+Activity and security
+- Record authenticated customer activity events with duplicate-event protection.
+- Validate API inputs and restrict owner and customer data by account role.
+- Use database indexes for product lookup, user memory, and activity/order data.
+- Keep Gemini and Google OAuth credentials on the backend.
+
+AI shopping advisor
+- Open an AI product advisor from each live product detail page.
+- Ask questions grounded in the selected product's MongoDB catalog facts.
+- Compare products in a structured table and find alternatives that are in stock.
+- Retrieve sourced store information and disclose unsupported or conflicting policies.
+- Let authenticated customers explicitly opt in to a stored shopping-preference summary.
+- Retrieve only the signed-in customer's own order status and shipment tracking.
+
+Configuration and known limitations
+- Configure GEMINI_API_KEY in Backend/.env to enable live AI responses; do not put it in frontend variables.
+- The product-page free-shipping statement conflicts with the checkout shipping amounts; the applicable policy is unverified.
+- Verified warranty, support-contact, and FAQ information has not yet been provided.
+- FasGifts does not persist advisor chat transcripts. Preference summaries are stored only after opt-in and deleted when the customer disables memory.
+- The demo records orders but does not process payments or send carrier notifications.
