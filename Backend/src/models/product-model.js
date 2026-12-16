@@ -19,6 +19,10 @@ const productSchema = new mongoose.Schema({
         default: "Active",
     },
     sku: { type: String, trim: true, default: "" },
+    description: { type: String, trim: true, maxlength: 2000, default: "" },
+    features: [{ type: String, trim: true, maxlength: 160 }],
+    specifications: [{ type: String, trim: true, maxlength: 160 }],
+    careInstructions: { type: String, trim: true, maxlength: 1000, default: "" },
     rating: { type: Number, min: 0, max: 5, default: 4.8 },
     badge: { type: String, trim: true, default: "" },
     color: { type: String, trim: true, default: "" },
@@ -53,5 +57,7 @@ const productSchema = new mongoose.Schema({
         ref: "owner",
     },
 }, { timestamps: true });
+
+productSchema.index({ status: 1, stock: 1, category: 1, createdAt: -1 });
 
 module.exports = mongoose.model("product", productSchema);
