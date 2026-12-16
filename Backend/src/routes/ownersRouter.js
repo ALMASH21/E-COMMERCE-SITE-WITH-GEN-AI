@@ -10,6 +10,7 @@ const { body, param } = require("express-validator");
 const { publicAccount } = authController;
 const validateRequest = require("../middlewares/validateRequest");
 const authValidators = require("../validators/auth.validators");
+const { resolveTrackingNumber } = require("../services/order-tracking.service");
 
 const router = express.Router();
 
@@ -49,7 +50,14 @@ router.post(
     body("sku").optional().isString(),
     body("discount").optional().isFloat({ min: 0, max: 100 }).toFloat(),
     body("status").optional().isIn(["Active", "Draft", "Archived"]),
-    body("image").optional().isString(),
+    body("image").optional().isString().isLength({ max: 3000000 }).withMessage("Image must be 3 MB or smaller."),
+    body("color").optional().isString().trim().isLength({ max: 80 }),
+    body("description").optional().isString().trim().isLength({ max: 2000 }),
+    body("features").optional().isArray({ max: 20 }),
+    body("features.*").optional().isString().trim().isLength({ min: 1, max: 160 }),
+    body("specifications").optional().isArray({ max: 20 }),
+    body("specifications.*").optional().isString().trim().isLength({ min: 1, max: 160 }),
+    body("careInstructions").optional().isString().trim().isLength({ max: 1000 }),
     validateRequest,
     async (req, res, next) => {
         try {
@@ -73,12 +81,19 @@ router.patch(
     body("reorderPoint").optional().isInt({ min: 0 }).toInt(),
     body("discount").optional().isFloat({ min: 0, max: 100 }).toFloat(),
     body("status").optional().isIn(["Active", "Draft", "Archived"]),
-    body("image").optional().isString(),
+    body("image").optional().isString().isLength({ max: 3000000 }).withMessage("Image must be 3 MB or smaller."),
     body("sku").optional().isString(),
+    body("color").optional().isString().trim().isLength({ max: 80 }),
+    body("description").optional().isString().trim().isLength({ max: 2000 }),
+    body("features").optional().isArray({ max: 20 }),
+    body("features.*").optional().isString().trim().isLength({ min: 1, max: 160 }),
+    body("specifications").optional().isArray({ max: 20 }),
+    body("specifications.*").optional().isString().trim().isLength({ min: 1, max: 160 }),
+    body("careInstructions").optional().isString().trim().isLength({ max: 1000 }),
     validateRequest,
     async (req, res, next) => {
         try {
-            const allowedFields = ["name", "category", "price", "stock", "reorderPoint", "discount", "status", "image", "sku"];
+            const allowedFields = ["name", "category", "price", "stock", "reorderPoint", "discount", "status", "image", "sku", "color", "description", "features", "specifications", "careInstructions"];
             const updates = Object.fromEntries(
                 Object.entries(req.body).filter(([key]) => allowedFields.includes(key))
             );
@@ -130,12 +145,31 @@ router.patch(
     authorizeRoles("owner", "admin"),
     param("orderId").isMongoId().withMessage("Invalid order id."),
     body("status").isIn(["Processing", "Shipped", "Delivered", "Cancelled"]),
+    body("trackingNumber")
+        .optional()
+        .isString().withMessage("Tracking number must be text.")
+        .bail()
+        .trim()
+        .isLength({ min: 1, max: 120 }).withMessage("Tracking number must be between 1 and 120 characters."),
+    body("shippingCarrier")
+        .optional()
+        .isString().withMessage("Shipping carrier must be text.")
+        .bail()
+        .trim()
+        .isLength({ min: 1, max: 80 }).withMessage("Shipping carrier must be between 1 and 80 characters."),
+    body("trackingUrl")
+        .optional()
+        .isLength({ max: 2048 }).withMessage("Tracking URL cannot exceed 2048 characters.")
+        .bail()
+        .isURL({ protocols: ["https"], require_protocol: true })
+        .withMessage("Tracking URL must be a valid HTTPS URL."),
     validateRequest,
     async (req, res, next) => {
         const order = await orderModel.findById(req.params.orderId);
         if (!order) return res.status(404).json({ message: "Order not found." });
         const previousStatus = order.status;
         const nextStatus = req.body.status;
+        const trackingNumber = resolveTrackingNumber(nextStatus, order.trackingNumber, req.body.trackingNumber);
         const reserved = [];
         const restocked = [];
         try {
@@ -165,6 +199,9 @@ router.patch(
             }
 
             order.status = nextStatus;
+            if (req.body.trackingNumber !== undefined) order.trackingNumber = trackingNumber;
+            if (req.body.shippingCarrier !== undefined) order.shippingCarrier = req.body.shippingCarrier.trim();
+            if (req.body.trackingUrl !== undefined) order.trackingUrl = req.body.trackingUrl.trim();
             await order.save();
             return res.status(200).json({ order });
         } catch (error) {
@@ -213,7 +250,7 @@ router.get("/dashboard", authUser, authorizeRoles("owner", "admin"), async (req,
         ]);
         const [customers, products, lowStock, recentOrders, categoryRevenue, chartOrders] = await Promise.all([
             userModel.countDocuments(),
-            productModel.countDocuments({ status: { $ne: "Archived" } }),
+            productModel.countDocuments({ status: "Active" }),
             productModel.countDocuments({ status: "Active", $expr: { $lte: ["$stock", "$reorderPoint"] } }),
             orderModel.find().populate("customer", "fullname email").sort({ createdAt: -1 }).limit(5),
             orderModel.aggregate([
@@ -222,7 +259,7 @@ router.get("/dashboard", authUser, authorizeRoles("owner", "admin"), async (req,
                 { $group: { _id: "$items.category", revenue: { $sum: "$items.lineTotal" } } },
                 { $sort: { revenue: -1 } },
             ]),
-            orderModel.find({ createdAt: { $gte: from }, status: { $ne: "Cancelled" } }).select("createdAt total").sort({ createdAt: 1 }),
+            orderModel.find({ createdAt: { $gte: from }, status: { $ne: "Cancelled" } }).select("createdAt subtotal discount").sort({ createdAt: 1 }),
         ]);
 
         const categoryTotal = categoryRevenue.reduce((sum, item) => sum + item.revenue, 0);
@@ -239,7 +276,8 @@ router.get("/dashboard", authUser, authorizeRoles("owner", "admin"), async (req,
             else date.setMonth(from.getMonth() + index);
             return {
                 label: days === 7 ? date.toLocaleDateString("en", { weekday: "short" })
-                    : date.toLocaleDateString("en", { month: "short" }),
+                    : days === 30 ? date.toLocaleDateString("en", { month: "short", day: "numeric" })
+                        : date.toLocaleDateString("en", { month: "short" }),
                 revenue: 0,
             };
         });
@@ -247,7 +285,7 @@ router.get("/dashboard", authUser, authorizeRoles("owner", "admin"), async (req,
             const position = Math.min(bucketCount - 1, Math.floor(
                 ((order.createdAt - from) / (Date.now() - from.getTime())) * bucketCount
             ));
-            buckets[Math.max(0, position)].revenue += order.total;
+            buckets[Math.max(0, position)].revenue += order.subtotal - (order.discount || 0);
         }
 
         return res.status(200).json({
