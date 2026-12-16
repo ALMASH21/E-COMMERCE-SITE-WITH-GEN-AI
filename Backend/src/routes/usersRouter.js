@@ -5,6 +5,7 @@ const { authUser } = require("../middlewares/isLoggedIn");
 const validateRequest = require("../middlewares/validateRequest");
 const authValidators = require("../validators/auth.validators");
 const productModel = require("../models/product-model");
+const userMemoryModel = require("../models/user-memory-model");
 
 const router = express.Router();
 
@@ -26,6 +27,7 @@ router.patch(
     body("preferences").optional().isObject(),
     body("preferences.earlyAccess").optional().isBoolean().toBoolean(),
     body("preferences.journalNotes").optional().isBoolean().toBoolean(),
+    body("preferences.aiPersonalization").optional().isBoolean().toBoolean(),
     body("addresses").optional().isArray({ max: 10 }),
     body("addresses.*.recipient").optional().isString().trim().notEmpty(),
     body("addresses.*.street").optional().isString().trim().notEmpty(),
@@ -34,7 +36,16 @@ router.patch(
     body("addresses.*.postalCode").optional().isString().trim().notEmpty(),
     body("addresses.*.isDefault").optional().isBoolean().toBoolean(),
     validateRequest,
-    authController.updateProfile
+    async (req, res, next) => {
+        try {
+            if (req.body.preferences?.aiPersonalization === false) {
+                await userMemoryModel.deleteOne({ user: req.user._id });
+            }
+            return authController.updateProfile(req, res, next);
+        } catch (error) {
+            return next(error);
+        }
+    }
 );
 router.put(
     "/wishlist/:productId",
