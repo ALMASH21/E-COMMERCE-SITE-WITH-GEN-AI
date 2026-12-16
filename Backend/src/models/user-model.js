@@ -46,6 +46,7 @@ const userSchema = new mongoose.Schema({
     preferences: {
         earlyAccess: { type: Boolean, default: true },
         journalNotes: { type: Boolean, default: false },
+        aiPersonalization: { type: Boolean, default: false },
     },
     addresses: [{
         recipient: { type: String, trim: true },
