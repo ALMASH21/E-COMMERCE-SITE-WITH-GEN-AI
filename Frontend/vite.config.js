@@ -9,6 +9,8 @@ export default defineConfig({
       "/owners": "http://localhost:3000",
       "/products": "http://localhost:3000",
       "/orders": "http://localhost:3000",
+      "/assistant": "http://localhost:3000",
+      "/analytics": "http://localhost:3000",
     },
   },
 });

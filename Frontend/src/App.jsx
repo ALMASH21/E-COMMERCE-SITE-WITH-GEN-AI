@@ -10,12 +10,8 @@ import { addToCart, changeCartQuantity, clearCart, removeFromCart } from "./stor
 import { setFavorites, toggleFavorite as toggleFavoriteAction } from "./store/favoritesSlice.js";
 import { clearPromotion } from "./store/promotionSlice.js";
 import { apiRequest, toCatalogProduct } from "./api.js";
-
-const collections = [
-  { title: "Soft Structure", detail: "Form, made effortless.", type: "photo" },
-  { title: "Daily Rituals", detail: "A moment, made yours.", type: "lines" },
-  { title: "Objects for Living", detail: "The art of the everyday.", type: "rings" },
-];
+import formatCurrency from "./currency.js";
+import ProductAdvisor from "./components/ProductAdvisor.jsx";
 
 function resolvePage(pathname) {
   if (pathname.startsWith("/accessories")) return "accessories";
@@ -24,12 +20,21 @@ function resolvePage(pathname) {
   if (pathname.startsWith("/checkout")) return "checkout";
   if (pathname.startsWith("/account")) return "account";
   if (pathname.startsWith("/profile")) return "profile";
+  if (pathname.startsWith("/owner/analytics")) return "ownerAnalytics";
   if (pathname.startsWith("/owner/products")) return "ownerProducts";
   if (pathname.startsWith("/owner/inventory")) return "ownerInventory";
   if (pathname.startsWith("/owner/orders")) return "ownerOrders";
   if (pathname.startsWith("/owner/customers")) return "ownerCustomers";
   if (pathname.startsWith("/owner")) return "owner";
   return "home";
+}
+
+function productSlug(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/^(the|a|an)\s+/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 }
 
 function ProductCard({ product, isFavorite, onToggleFavorite, onAddToBag, onOpenProduct }) {
@@ -84,7 +89,7 @@ function ProductCard({ product, isFavorite, onToggleFavorite, onAddToBag, onOpen
         </button>
       </h3>
       <div className="product-meta">
-        <span className="product-price">${product.price}</span>
+        <span className="product-price">{formatCurrency(product.price)}</span>
         <span className="product-rating">
           <Icon name="star" size={12} className="star-icon" /> {product.rating || "4.8"}
         </span>
@@ -112,6 +117,7 @@ function App() {
   const panelTriggerRef = useRef(null);
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
+  const [shoppingAssistantOpen, setShoppingAssistantOpen] = useState(false);
 
   const shownProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -207,6 +213,7 @@ function App() {
       account: "/account",
       profile: "/profile",
       owner: "/owner",
+      ownerAnalytics: "/owner/analytics",
       ownerProducts: "/owner/products",
       ownerInventory: "/owner/inventory",
       ownerOrders: "/owner/orders",
@@ -269,13 +276,13 @@ function App() {
       (item) =>
         String(item.id).toLowerCase() === String(selectedProductId).toLowerCase() ||
         String(item._id).toLowerCase() === String(selectedProductId).toLowerCase() ||
-        (item.name && item.name.toLowerCase().replace(/\s+/g, "-") === String(selectedProductId).toLowerCase())
+        productSlug(item.name) === productSlug(selectedProductId)
     );
     if (match) return match;
     const fallback = listingProducts.find(
       (item) =>
         String(item.id).toLowerCase() === String(selectedProductId).toLowerCase() ||
-        (item.name && item.name.toLowerCase().replace(/\s+/g, "-") === String(selectedProductId).toLowerCase())
+        productSlug(item.name) === productSlug(selectedProductId)
     );
     return fallback || products[0] || listingProducts[0];
   }, [products, selectedProductId]);
@@ -309,7 +316,7 @@ function App() {
     return <ScreenPages page="account" {...screenPageProps} />;
   }
 
-  if (["checkout", "account", "owner", "ownerProducts", "ownerInventory", "ownerOrders", "ownerCustomers"].includes(page)) {
+  if (["checkout", "account", "owner", "ownerAnalytics", "ownerProducts", "ownerInventory", "ownerOrders", "ownerCustomers"].includes(page)) {
     return <ScreenPages page={page} {...screenPageProps} />;
   }
 
@@ -449,7 +456,7 @@ function App() {
               </a>
             </div>
             <p className="hero-trust-text">
-              Free delivery over $150 <span className="trust-dot">·</span> 30-day returns
+              Free delivery over {formatCurrency(150)} <span className="trust-dot">·</span> 30-day returns
             </p>
           </div>
           <div className="hero-image-wrap">
@@ -609,6 +616,29 @@ function App() {
         </footer>
       )}
 
+      {!["product", "owner", "ownerAnalytics", "ownerProducts", "ownerInventory", "ownerOrders", "ownerCustomers"].includes(page) && (
+        <>
+          {!shoppingAssistantOpen && (
+            <button
+              aria-label="Open shopping assistant"
+              className="shopping-assistant-launcher"
+              onClick={() => setShoppingAssistantOpen(true)}
+              type="button"
+            >
+              <Icon name="sparkles" size={16} />
+              Shopping assistant
+            </button>
+          )}
+          {shoppingAssistantOpen && (
+            <ProductAdvisor
+              navigate={navigateTo}
+              onClose={() => setShoppingAssistantOpen(false)}
+              products={products}
+            />
+          )}
+        </>
+      )}
+
       {panel && (
         <div className="panel-backdrop" onClick={() => setPanel("")}>
           <aside
@@ -639,20 +669,20 @@ function App() {
                         </div>
                         <div className="panel-item-copy">
                           <h3>{item.name}</h3>
-                          <p>${item.price}</p>
+                          <p>{formatCurrency(item.price)}</p>
                           <div className="quantity-control">
                             <button aria-label={`Remove one ${item.name}`} onClick={() => changeQuantity(item.id, -1)} type="button"><Icon name="minus" size={14} /></button>
                             <span>{item.quantity}</span>
                             <button aria-label={`Add one ${item.name}`} onClick={() => changeQuantity(item.id, 1)} type="button"><Icon name="plus" size={14} /></button>
                           </div>
                         </div>
-                        <span className="panel-item-total">${item.price * item.quantity}</span>
+                        <span className="panel-item-total">{formatCurrency(item.price * item.quantity)}</span>
                       </article>
                     ))}
                   </div>
                   <div className="panel-summary">
-                    <div><span>Subtotal</span><strong>${bagTotal}</strong></div>
-                    <p>Complimentary delivery over $150</p>
+                    <div><span>Subtotal</span><strong>{formatCurrency(bagTotal)}</strong></div>
+                    <p>Complimentary delivery over {formatCurrency(150)}</p>
                     <button className="button button-dark checkout-button" onClick={() => navigateTo("cart")} type="button">
                         View your bag <Icon name="arrow" size={16} />
                     </button>
@@ -668,7 +698,7 @@ function App() {
                     <div className="panel-item-image">
                       {item.image ? <img alt="" src={item.image} /> : <Icon name="watch" size={36} />}
                     </div>
-                    <div className="panel-item-copy"><h3>{item.name}</h3><p>${item.price}</p><button className="text-link" onClick={() => addToBag(item)} type="button">Add to bag</button></div>
+                    <div className="panel-item-copy"><h3>{item.name}</h3><p>{formatCurrency(item.price)}</p><button className="text-link" onClick={() => addToBag(item)} type="button">Add to bag</button></div>
                     <button aria-label={`Remove ${item.name} from wishlist`} className="icon-button" onClick={() => toggleFavorite(item.id)} type="button"><Icon name="close" size={17} /></button>
                   </article>
                 ))}

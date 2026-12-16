@@ -100,6 +100,16 @@ export default function Icon({ name, size = 20, className = "" }) {
         <rect x="3" y="13" width="8" height="8" rx="1" />
       </>
     ),
+    analytics: (
+      <>
+        <path d="M3 3v18h18" />
+        <path d="m7 15 4-4 3 3 5-6" />
+        <circle cx="7" cy="15" r="1" />
+        <circle cx="11" cy="11" r="1" />
+        <circle cx="14" cy="14" r="1" />
+        <circle cx="19" cy="8" r="1" />
+      </>
+    ),
     bell: (
       <>
         <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
