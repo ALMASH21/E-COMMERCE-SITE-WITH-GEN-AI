@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Icon from "./components/Icon.jsx";
+import ProductAdvisor from "./components/ProductAdvisor.jsx";
 import listingProducts from "./data/listingProducts.js";
-import { clearAuthError, loginAccount, loginOwnerAccount, loginWithGoogle, registerAccount, setAuthError, updateAuthenticatedUser } from "./store/authSlice.js";
+import { clearAuthError, loginAccount, loginOwnerAccount, registerAccount, setAuthError, updateAuthenticatedUser } from "./store/authSlice.js";
+import AnalyticsPage, { AnalyticsDenied } from "./components/AnalyticsPage.jsx";
 import { setPromotion } from "./store/promotionSlice.js";
 import "./ScreenPages.css";
 import { apiRequest } from "./api.js";
+import formatCurrency from "./currency.js";
 
 const toteImage = listingProducts[0]?.image || "";
 const serumImage = listingProducts[1]?.image || "";
@@ -25,38 +28,23 @@ function mapOwnerProduct(product) {
   };
 }
 
+const OWNER_PRODUCT_CATEGORIES = [
+  "Accessories",
+  "Beauty",
+  "Belts",
+  "Eyewear",
+  "Hair accessories",
+  "Home",
+  "Objects",
+  "Small leather goods",
+  "Textiles",
+];
+
 function Button({ children, className = "", onClick, type = "button", ...props }) {
   return (
     <button className={`screen-button ${className}`} onClick={onClick} type={type} {...props}>
       {children}
     </button>
-  );
-}
-
-function Breadcrumb({ items, navigate }) {
-  return (
-    <nav aria-label="Breadcrumb" className="flowstep-breadcrumb">
-      {items.map((item, index) => (
-        <span key={`${item.label}-${index}`} className="flowstep-crumb-item">
-          {index > 0 && <span className="crumb-slash" aria-hidden="true">/</span>}
-          {item.href ? (
-            <a
-              href={item.href}
-              onClick={(e) => {
-                if (navigate) {
-                  e.preventDefault();
-                  navigate(item.href === "/" ? "home" : item.href.replace(/^\//, ""));
-                }
-              }}
-            >
-              {item.label}
-            </a>
-          ) : (
-            <span className="crumb-current" aria-current="page">{item.label}</span>
-          )}
-        </span>
-      ))}
-    </nav>
   );
 }
 
@@ -73,29 +61,12 @@ function PageTitle({ eyebrow, title, description, action }) {
   );
 }
 
-function Quantity({ value, onChange, label = "Quantity" }) {
-  return (
-    <div aria-label={label} className="quantity-stepper">
-      <button aria-label="Decrease quantity" disabled={value <= 1} onClick={() => onChange(-1)} type="button">
-        <Icon name="minus" size={14} />
-      </button>
-      <span>{value}</span>
-      <button aria-label="Increase quantity" onClick={() => onChange(1)} type="button">
-        <Icon name="plus" size={14} />
-      </button>
-    </div>
-  );
-}
-
-function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalogProduct }) {
-  const [color, setColor] = useState("Umber");
+function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalogProduct, products = [] }) {
+  const color = catalogProduct?.color || "";
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [activeThumb, setActiveThumb] = useState(0);
-  const [zyronOpen, setZyronOpen] = useState(false);
-  const [zyronSubject, setZyronSubject] = useState("");
-  const [zyronQuestion, setZyronQuestion] = useState("");
-  const [zyronChat, setZyronChat] = useState([]);
+  const [advisorOpen, setAdvisorOpen] = useState(false);
 
   const product = catalogProduct;
   if (!product) {
@@ -111,27 +82,13 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
     );
   }
   const favorite = favorites.includes(product.id);
+  const relatedProducts = products
+    .filter((item) => item.id !== product.id && item.stock > 0 && item.category === product.category)
+    .slice(0, 3);
 
   function addProduct() {
-    addToBag({ ...product, color, quantity });
+    addToBag({ ...product, ...(color ? { color } : {}), quantity });
     setAdded(true);
-  }
-
-  function handleAskZyron(question) {
-    const trimmed = question.trim();
-    if (!trimmed) return;
-    const currentSubject = zyronSubject || product.name;
-    let reply = `Based on verified specifications for ${currentSubject}, it features premium craftsmanship, timeless proportions, and exceptional durability rating (4.9/5).`;
-    if (trimmed.toLowerCase().includes("worth")) {
-      reply = `${currentSubject} is priced at $${Number(product.price).toFixed(2)}. In its category, it offers vegetable-tanned artisanal leather and heirloom build quality, representing top-tier value compared to luxury benchmarks.`;
-    } else if (trimmed.toLowerCase().includes("alternative") || trimmed.toLowerCase().includes("compare")) {
-      reply = `Similar alternatives include Arc Vessel ($124.00) and Serein Serum ($86.00). ${currentSubject} remains the most versatile daily staple in the current AUREL edit.`;
-    }
-    setZyronChat((prev) => [
-      ...prev,
-      { role: "user", text: trimmed },
-      { role: "zyron", text: reply },
-    ]);
   }
 
   const thumbClasses = [
@@ -200,48 +157,20 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
             {product.name}
           </h1>
 
-          <div className="flowstep-rating-row">
-            <div aria-label={`Rated ${product.rating || "4.9"} out of 5`} className="flowstep-rating-badge">
-              <Icon name="star" size={15} className="flowstep-star-icon" />
-              <span>{product.rating || "4.9"}</span>
-            </div>
-            <span className="flowstep-reviews-count">128 reviews</span>
-          </div>
-
           <div className="flowstep-price-row">
-            <span className="flowstep-price-val">${Number(product.price).toFixed(2)}</span>
-            <span className="flowstep-installment-note">
-              or 4 payments of ${(product.price / 4).toFixed(2)}
-            </span>
+            <span className="flowstep-price-val">{formatCurrency(product.price)}</span>
           </div>
 
           <p className="flowstep-stock-status">
             <span className={`flowstep-stock-dot ${product.stock <= 0 ? "is-out" : ""}`} />
-            {product.stock <= 0 ? "Currently out of stock" : "In stock · Ships today"}
+            {product.stock <= 0 ? "Currently out of stock" : "In stock"}
           </p>
 
           <p className="flowstep-description">
-            {product.description ||
-              "A sculptural everyday tote in vegetable-tanned leather, finished by hand in small batches."}
+            {product.description || "The store has not provided a product description."}
           </p>
 
-          <div className="flowstep-color-section">
-            <p className="flowstep-color-label">
-              Color: <span className="flowstep-color-value">{color}</span>
-            </p>
-            <div className="flowstep-color-chips">
-              {["Umber", "Ink"].map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  className={`flowstep-color-chip ${color === item ? "is-selected" : ""}`}
-                  onClick={() => setColor(item)}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-          </div>
+          {color && <p className="flowstep-color-label">Color: <span className="flowstep-color-value">{color}</span></p>}
 
           <div className="flowstep-qty-row">
             <span className="flowstep-qty-label">Quantity</span>
@@ -284,15 +213,12 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
             </button>
             <button
               type="button"
-              aria-label={`Ask Zyron about ${product.name}`}
-              className="flowstep-btn-zyron"
-              onClick={() => {
-                setZyronSubject(product.name);
-                setZyronOpen(true);
-              }}
+              aria-label={`Ask AI about ${product.name}`}
+              className="flowstep-btn-ai"
+              onClick={() => setAdvisorOpen(true)}
             >
               <Icon name="sparkles" size={16} />
-              Ask Zyron about this product
+              Ask AI about this product
             </button>
           </div>
 
@@ -307,7 +233,7 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
 
           <p className="flowstep-shipping-perk">
             <Icon name="truck" size={18} />
-            Complimentary shipping over $150
+            Product page lists complimentary shipping over {formatCurrency(150)}
           </p>
         </section>
       </div>
@@ -315,212 +241,50 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
       <section aria-label="Product information" className="flowstep-info-grid">
         <div className="flowstep-info-card">
           <h2>Details</h2>
-          <p>
-            Vegetable-tanned leather with a softly structured silhouette and
-            considered interior space.
-          </p>
+          <p>{product.description || "Additional product details have not been provided by the store."}</p>
+          {!!product.features?.length && <ul>{product.features.map((feature) => <li key={feature}>{feature}</li>)}</ul>}
+          {!!product.specifications?.length && <ul>{product.specifications.map((specification) => <li key={specification}>{specification}</li>)}</ul>}
         </div>
         <div className="flowstep-info-card">
           <h2>Shipping & returns</h2>
           <p>
-            Complimentary shipping over $150. Returns accepted within 30 days of
-            delivery.
+            The product page states complimentary shipping over {formatCurrency(150)} and “Returns accepted within 30 days of delivery.” Checkout currently shows different shipping charges; ask the advisor for the sourced details. Return conditions are not provided.
           </p>
         </div>
         <div className="flowstep-info-card">
           <h2>Care</h2>
           <p>
-            Keep away from prolonged moisture and store in the included dust bag
-            when not in use.
+            {product.careInstructions || "Care instructions have not been provided by the store."}
           </p>
         </div>
       </section>
 
       <section aria-labelledby="recommendations-title" className="flowstep-recs-section">
         <h2 id="recommendations-title" className="flowstep-recs-title">
-          You may also like
+          More in {product.category || "this category"}
         </h2>
         <div className="flowstep-recs-grid">
-          <article className="flowstep-rec-card">
-            <div
-              className="flowstep-rec-img-wrap"
-              onClick={() => navigate("product", "serein-serum")}
-              style={{ cursor: "pointer" }}
-            >
-              <img
-                src="https://images.unsplash.com/photo-1772191530787-b9546da02fbc?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3ODc2NDd8MHwxfHNlYXJjaHwxfHxtaW5pbWFsJTIwZ29sZCUyMHdyaXN0JTIwd2F0Y2glMjBwcm9kdWN0JTIwcGhvdG9ncmFwaHklMjBjcmVhbSUyMGJhY2tncm91bmR8ZW58MXwyfHx8MTc5MzczOTA1NXww&ixlib=rb-4.1.0&q=80&w=1080"
-                alt="Serein Serum"
-              />
-            </div>
-            <h3
-              className="flowstep-rec-name"
-              onClick={() => navigate("product", "serein-serum")}
-              style={{ cursor: "pointer" }}
-            >
-              Serein Serum
-            </h3>
-            <p className="flowstep-rec-price">$86.00</p>
-            <button
-              type="button"
-              className="flowstep-rec-zyron-btn"
-              onClick={() => {
-                setZyronSubject("Serein Serum");
-                setZyronOpen(true);
-              }}
-            >
-              <Icon name="sparkles" size={14} />
-              Ask Zyron
-            </button>
-          </article>
-
-          <article className="flowstep-rec-card">
-            <div
-              className="flowstep-rec-img-wrap"
-              onClick={() => navigate("product", "arc-vessel")}
-              style={{ cursor: "pointer" }}
-            >
-              <img
-                src="https://images.unsplash.com/photo-1660721671073-e139688fa3cf?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3ODc2NDd8MHwxfHNlYXJjaHwxfHxsdXh1cnklMjBuZXV0cmFsJTIwaG9tZSUyMGRlY29yJTIwdmFzZSUyMHByb2R1Y3QlMjBwaG90b3xlbnwxfDJ8fHwxNzkzNzM5MDU4fDA&ixlib=rb-4.1.0&q=80&w=1080"
-                alt="Arc Vessel"
-              />
-            </div>
-            <h3
-              className="flowstep-rec-name"
-              onClick={() => navigate("product", "arc-vessel")}
-              style={{ cursor: "pointer" }}
-            >
-              Arc Vessel
-            </h3>
-            <p className="flowstep-rec-price">$124.00</p>
-            <button
-              type="button"
-              className="flowstep-rec-zyron-btn"
-              onClick={() => {
-                setZyronSubject("Arc Vessel");
-                setZyronOpen(true);
-              }}
-            >
-              <Icon name="sparkles" size={14} />
-              Ask Zyron
-            </button>
-          </article>
+          {relatedProducts.map((item) => (
+            <article className="flowstep-rec-card" key={item.id}>
+              <button className="flowstep-rec-img-wrap" onClick={() => navigate("product", item.id)} type="button">
+                {item.image ? <img alt={item.name} src={item.image} /> : <Icon name="package" size={48} />}
+              </button>
+              <h3 className="flowstep-rec-name">
+                <button onClick={() => navigate("product", item.id)} type="button">{item.name}</button>
+              </h3>
+              <p className="flowstep-rec-price">{formatCurrency(item.price)}</p>
+            </article>
+          ))}
+          {!relatedProducts.length && <p>No other in-stock catalog products are available to show.</p>}
         </div>
       </section>
 
-      {zyronOpen && (
-        <aside
-          aria-label="Ask Zyron product analysis chat"
-          className="flowstep-zyron-drawer"
-        >
-          <div className="flowstep-zyron-header">
-            <div className="flowstep-zyron-title-wrap">
-              <div className="flowstep-zyron-badge">
-                <Icon name="sparkles" size={16} />
-              </div>
-              <div>
-                <p className="flowstep-zyron-name">Zyron</p>
-                <p className="flowstep-zyron-sub">Product intelligence</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Close Zyron chat"
-              className="flowstep-zyron-close"
-              onClick={() => setZyronOpen(false)}
-            >
-              <Icon name="close" size={16} />
-            </button>
-          </div>
-
-          <div className="flowstep-zyron-body">
-            <div>
-              <p className="flowstep-zyron-eyebrow">Analysis for</p>
-              <p className="flowstep-zyron-target-name">{zyronSubject || product.name}</p>
-            </div>
-
-            <div className="flowstep-zyron-analysis-box">
-              <p className="flowstep-zyron-text">
-                I compared <strong>{zyronSubject || product.name}</strong> with similar products
-                across material, price, ratings, and design appeal. This is a strong match for
-                shoppers looking for a distinctive piece with everyday value.
-              </p>
-              <div className="flowstep-zyron-stats">
-                <div className="flowstep-stat-tile">
-                  <p className="stat-label">Match</p>
-                  <p className="stat-value">94%</p>
-                </div>
-                <div className="flowstep-stat-tile">
-                  <p className="stat-label">Similar items</p>
-                  <p className="stat-value">8</p>
-                </div>
-                <div className="flowstep-stat-tile">
-                  <p className="stat-label">Signal</p>
-                  <p className="stat-value">Strong</p>
-                </div>
-              </div>
-            </div>
-
-            {zyronChat.length > 0 && (
-              <div className="flowstep-zyron-thread">
-                {zyronChat.map((msg, index) => (
-                  <div
-                    key={index}
-                    className={`flowstep-chat-bubble ${msg.role === "user" ? "is-user" : "is-zyron"}`}
-                  >
-                    {msg.text}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flowstep-zyron-quick-prompts">
-              <button
-                type="button"
-                onClick={() => handleAskZyron("Is it worth it?")}
-              >
-                Is it worth it?
-              </button>
-              <button
-                type="button"
-                onClick={() => handleAskZyron("Compare alternatives")}
-              >
-                Compare alternatives
-              </button>
-            </div>
-
-            <form
-              className="flowstep-zyron-input-row"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (zyronQuestion.trim()) {
-                  handleAskZyron(zyronQuestion);
-                  setZyronQuestion("");
-                }
-              }}
-            >
-              <input
-                type="text"
-                aria-label="Ask Zyron a question"
-                placeholder="Ask about this product..."
-                value={zyronQuestion}
-                onChange={(e) => setZyronQuestion(e.target.value)}
-              />
-              <button
-                type="submit"
-                aria-label="Send question to Zyron"
-                className="flowstep-zyron-send-btn"
-              >
-                <Icon name="arrowUp" size={16} />
-              </button>
-            </form>
-          </div>
-        </aside>
-      )}
+      {advisorOpen && <ProductAdvisor key={product.id} navigate={navigate} onClose={() => setAdvisorOpen(false)} product={product} products={products} />}
     </main>
   );
 }
 
-function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate, addToBag, products = [] }) {
+function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate }) {
   const dispatch = useDispatch();
   const promotion = useSelector((state) => state.promotion);
   const [promo, setPromo] = useState("");
@@ -531,8 +295,6 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate, addToBag, 
   const total = subtotal - discount + tax;
   const itemCount = bag.reduce((sum, item) => sum + item.quantity, 0);
   const isEmpty = bag.length === 0;
-
-  const curatedPreview = (products && products.length > 0 ? products : listingProducts).slice(0, 4);
 
   function applyPromo(event) {
     event.preventDefault();
@@ -601,7 +363,7 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate, addToBag, 
                         <div className="flowstep-cart-item-top">
                           <div>
                             <h2 className="flowstep-cart-item-name">{item.name}</h2>
-                            <p className="flowstep-cart-item-price">${Number(item.price).toFixed(2)}</p>
+                            <p className="flowstep-cart-item-price">{formatCurrency(item.price)}</p>
                           </div>
                           <button
                             type="button"
@@ -664,12 +426,12 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate, addToBag, 
               <div className="flowstep-summary-rows">
                 <div className="flowstep-summary-row">
                   <span className="row-label">Subtotal</span>
-                  <span className="row-val">${subtotal.toFixed(2)}</span>
+                  <span className="row-val">{formatCurrency(subtotal)}</span>
                 </div>
                 {discount > 0 && (
                   <div className="flowstep-summary-row row-discount">
                     <span className="row-label">Discount (10%)</span>
-                    <span className="row-val">−${discount.toFixed(2)}</span>
+                    <span className="row-val">−{formatCurrency(discount)}</span>
                   </div>
                 )}
                 <div className="flowstep-summary-row">
@@ -678,11 +440,11 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate, addToBag, 
                 </div>
                 <div className="flowstep-summary-row">
                   <span className="row-label">Estimated tax</span>
-                  <span className="row-val">${tax.toFixed(2)}</span>
+                  <span className="row-val">{formatCurrency(tax)}</span>
                 </div>
                 <div className="flowstep-summary-total-row">
                   <span>Total</span>
-                  <span>${total.toFixed(2)}</span>
+                  <span>{formatCurrency(total)}</span>
                 </div>
               </div>
 
@@ -839,7 +601,7 @@ function Checkout({ bag, navigate, onOrderPlaced }) {
             <section className="checkout-section delivery-section">
               <div className="checkout-section-heading"><div><p className="eyebrow section-eyebrow">03 / MAKE IT YOURS</p><h2>Delivery method</h2></div></div>
               <label className={`delivery-choice ${delivery === "standard" ? "is-selected" : ""}`}><input checked={delivery === "standard"} name="delivery" onChange={() => setDelivery("standard")} type="radio" /><span className="delivery-choice-copy"><strong>Standard</strong><small>Free · 3–5 business days</small></span><b>Free</b></label>
-              <label className={`delivery-choice ${delivery === "express" ? "is-selected" : ""}`}><input checked={delivery === "express"} name="delivery" onChange={() => setDelivery("express")} type="radio" /><span className="delivery-choice-copy"><strong>Express</strong><small>$18 · 1–2 business days</small></span><b>$18</b></label>
+              <label className={`delivery-choice ${delivery === "express" ? "is-selected" : ""}`}><input checked={delivery === "express"} name="delivery" onChange={() => setDelivery("express")} type="radio" /><span className="delivery-choice-copy"><strong>Express</strong><small>{formatCurrency(18)} · 1–2 business days</small></span><b>{formatCurrency(18)}</b></label>
             </section>
             <Button className="screen-button-dark checkout-continue" disabled={placingOrder} type="submit">{placingOrder ? "Placing order…" : "Place order · no payment"} <Icon name="arrow" size={16} /></Button>
           </form>
@@ -848,8 +610,8 @@ function Checkout({ bag, navigate, onOrderPlaced }) {
         <aside className="checkout-summary">
           <p className="eyebrow section-eyebrow">AUREL / YOUR SELECTION</p>
           <h2>Order summary</h2>
-          {bag.map((item) => <div className="checkout-product" key={item.id}><div className="checkout-product-image"><img alt="" src={item.image || vesselImage} /><span>{item.quantity}</span></div><div><strong>{item.name}</strong><small>{item.id === "serein-serum" ? "30 ml" : "Natural"}</small></div><b>${(item.price * item.quantity).toFixed(2)}</b></div>)}
-          <div className="checkout-summary-lines"><div><span>Subtotal</span><span>${subtotal.toFixed(2)}</span></div>{discount > 0 && <div><span>AUREL10 discount</span><span>−${discount.toFixed(2)}</span></div>}<div><span>Shipping</span><span>{shipping ? `$${shipping.toFixed(2)}` : "Free"}</span></div><div><span>Estimated tax</span><span>${tax.toFixed(2)}</span></div><div className="checkout-total"><strong>Total</strong><strong>${total.toFixed(2)}</strong></div></div>
+          {bag.map((item) => <div className="checkout-product" key={item.id}><div className="checkout-product-image"><img alt="" src={item.image || vesselImage} /><span>{item.quantity}</span></div><div><strong>{item.name}</strong><small>{item.id === "serein-serum" ? "30 ml" : "Natural"}</small></div><b>{formatCurrency(item.price * item.quantity)}</b></div>)}
+          <div className="checkout-summary-lines"><div><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>{discount > 0 && <div><span>AUREL10 discount</span><span>−{formatCurrency(discount)}</span></div>}<div><span>Shipping</span><span>{shipping ? formatCurrency(shipping) : "Free"}</span></div><div><span>Estimated tax</span><span>{formatCurrency(tax)}</span></div><div className="checkout-total"><strong>Total</strong><strong>{formatCurrency(total)}</strong></div></div>
           <p className="encrypted-note"><Icon name="lock" size={15} /> Demo checkout · no payment details collected</p>
         </aside>
       </main>
@@ -863,15 +625,20 @@ function AccountAccess({ navigate }) {
   const [tab, setTab] = useState("sign-in");
   const [showPassword, setShowPassword] = useState(false);
   const [showAlert, setShowAlert] = useState(true);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() => {
+    const error = new URLSearchParams(window.location.search).get("error");
+    if (!error) return "";
+    try {
+      return decodeURIComponent(error);
+    } catch {
+      return error;
+    }
+  });
   const [googleLoading, setGoogleLoading] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const err = params.get("error");
-    if (err) {
-      setMessage(decodeURIComponent(err));
-      setShowAlert(true);
+    if (params.get("error")) {
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
@@ -956,7 +723,7 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
   const dispatch = useDispatch();
   const { user, error } = useSelector((state) => state.auth);
   const [section, setSection] = useState("Profile");
-  const [preferences, setPreferences] = useState(user?.preferences || { earlyAccess: true, journalNotes: false });
+  const [preferences, setPreferences] = useState(user?.preferences || { earlyAccess: true, journalNotes: false, aiPersonalization: false });
   const [editing, setEditing] = useState(false);
   const [editingAddress, setEditingAddress] = useState(false);
   const [name, setName] = useState(user?.fullname || "");
@@ -973,7 +740,6 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
   const [profileMessage, setProfileMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const displayName = name || user?.fullname || "Customer";
-  const sections = ["Profile", "Orders", "Addresses", "Wishlist"];
 
   useEffect(() => {
     apiRequest("/orders")
@@ -1284,6 +1050,20 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                       />
                       <span className="flowstep-switch-slider" aria-hidden="true" />
                     </label>
+
+                    <label className="flowstep-toggle-row">
+                      <div className="flowstep-toggle-info">
+                        <strong>AI shopping preferences</strong>
+                        <span>Save a short preference summary for future product recommendations. You can turn this off to delete it.</span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(preferences.aiPersonalization)}
+                        onChange={(e) => changePreference("aiPersonalization", e.target.checked)}
+                        className="flowstep-switch-input"
+                      />
+                      <span className="flowstep-switch-slider" aria-hidden="true" />
+                    </label>
                   </div>
                 </div>
               </section>
@@ -1329,13 +1109,14 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                         </span>
                       </div>
                       <div className="flowstep-order-col-total">
-                        <strong>${Number(order.total).toFixed(2)}</strong>
+                        <strong>{formatCurrency(order.total)}</strong>
                       </div>
                       <div className="flowstep-order-col-status">
                         <span className={`flowstep-status-chip status-${(order.status || "In transit").toLowerCase().replace(/\s+/g, "-")}`}>
                           <Icon name="package" size={14} />
                           <span>{order.status || "In transit"}</span>
                         </span>
+                        <OrderTrackingInfo order={order} />
                       </div>
                     </div>
                   ))}
@@ -1405,13 +1186,14 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                         </span>
                       </div>
                       <div className="flowstep-order-col-total">
-                        <strong>${Number(order.total).toFixed(2)}</strong>
+                        <strong>{formatCurrency(order.total)}</strong>
                       </div>
                       <div className="flowstep-order-col-status">
                         <span className={`flowstep-status-chip status-${(order.status || "In transit").toLowerCase().replace(/\s+/g, "-")}`}>
                           <Icon name="package" size={14} />
                           <span>{order.status || "In transit"}</span>
                         </span>
+                        <OrderTrackingInfo order={order} />
                       </div>
                     </div>
                   ))}
@@ -1560,7 +1342,7 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                           >
                             {item.name}
                           </h4>
-                          <span className="flowstep-wishlist-price">${Number(item.price).toFixed(2)}</span>
+                          <span className="flowstep-wishlist-price">{formatCurrency(item.price)}</span>
                           <div className="flowstep-wishlist-actions-row">
                             <button
                               type="button"
@@ -1602,20 +1384,24 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
   );
 }
 
-function PreferenceRow({ title, description, checked, onChange }) {
-  return <label className="preference-row"><span><strong>{title}</strong><small>{description}</small></span><input checked={checked} onChange={(event) => onChange(event.target.checked)} type="checkbox" /><i aria-hidden="true" /></label>;
-}
+function OrderTrackingInfo({ order }) {
+  if (!order.trackingNumber || !["Shipped", "Delivered"].includes(order.status)) return null;
 
-function OrderHistory({ orders = [] }) {
   return (
-    <div className="order-history">
-      {orders.length ? orders.map((order) => <article key={order._id}><span className="order-icon"><Icon name="package" size={18} /></span><div className="order-history-info"><strong>{order.orderNumber}</strong><span>{new Date(order.createdAt).toLocaleDateString()} · {order.items.reduce((count, item) => count + item.quantity, 0)} items</span></div><b>${Number(order.total).toFixed(2)}</b><span className={`order-status order-${order.status.toLowerCase()}`}>{order.status}</span><span /></article>) : <p>{orders === null ? "Loading your orders…" : "You have not placed an order yet."}</p>}
+    <div className="flowstep-order-tracking">
+      <span>{order.shippingCarrier ? `${order.shippingCarrier} · ` : ""}{order.trackingNumber}</span>
+      {order.trackingUrl && (
+        <a href={order.trackingUrl} rel="noopener noreferrer" target="_blank">
+          Track package
+        </a>
+      )}
     </div>
   );
 }
 
 const adminNav = [
   ["Dashboard", "dashboard", "/owner"],
+  ["AI Analytics", "analytics", "/owner/analytics"],
   ["Products", "boxes", "/owner/products"],
   ["Inventory", "package", "/owner/inventory"],
   ["Orders", "bag", "/owner/orders"],
@@ -1627,12 +1413,15 @@ function OwnerShell({ page, navigate, children, user, onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const routePages = {
     "/owner": "owner",
+    "/owner/analytics": "ownerAnalytics",
     "/owner/products": "ownerProducts",
     "/owner/inventory": "ownerInventory",
     "/owner/orders": "ownerOrders",
     "/owner/customers": "ownerCustomers",
   };
   const currentLabel = adminNav.find(([, , path]) => path === page)?.[0] || "Dashboard";
+  // AI Analytics is strictly owner-only; admins keep the rest of the workspace.
+  const navItems = adminNav.filter(([, , path]) => path !== "/owner/analytics" || user?.role === "owner");
   return (
     <div className="owner-shell">
       {mobileMenuOpen && (
@@ -1668,7 +1457,7 @@ function OwnerShell({ page, navigate, children, user, onLogout }) {
 
         <p className="owner-nav-label">WORKSPACE</p>
         <nav aria-label="Owner navigation">
-          {adminNav.map(([label, icon, path]) => (
+          {navItems.map(([label, icon, path]) => (
             <button
               aria-current={path && page === path ? "page" : undefined}
               className={path && page === path ? "is-active" : ""}
@@ -1762,7 +1551,7 @@ function RevenueChart({ range, revenue = [] }) {
     return `${x},${y}`;
   }).join(" ");
   const fillPath = points ? `M${points.replaceAll(" ", " L")} L405 146 L0 146 Z` : "";
-  return <div className="revenue-chart"><div className="chart-y-labels"><span>${Math.round(maxValue).toLocaleString()}</span><span>${Math.round(maxValue * .66).toLocaleString()}</span><span>${Math.round(maxValue * .33).toLocaleString()}</span><span>$0</span></div><svg aria-label={`Revenue overview, ${range}`} role="img" viewBox="0 0 405 146" preserveAspectRatio="none"><defs><linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#9b815f" stopOpacity=".23" /><stop offset="100%" stopColor="#9b815f" stopOpacity="0" /></linearGradient></defs>{points && <><path d={fillPath} fill="url(#revenue-fill)" /><polyline fill="none" points={points} stroke="#8f7757" strokeWidth="2" vectorEffect="non-scaling-stroke" />{points.split(" ").map((point) => { const [cx, cy] = point.split(","); return <circle cx={cx} cy={cy} fill="#f8f7f4" key={point} r="3" stroke="#8f7757" strokeWidth="2" />; })}</>}</svg><div className="chart-x-labels">{revenue.map((item, index) => <span key={`${item.label}-${index}`}>{item.label}</span>)}</div></div>;
+  return <div className="revenue-chart"><div className="chart-y-labels"><span>{formatCurrency(Math.round(maxValue))}</span><span>{formatCurrency(Math.round(maxValue * .66))}</span><span>{formatCurrency(Math.round(maxValue * .33))}</span><span>{formatCurrency(0)}</span></div><svg aria-label={`Revenue overview, ${range}`} role="img" viewBox="0 0 405 146" preserveAspectRatio="none"><defs><linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#9b815f" stopOpacity=".23" /><stop offset="100%" stopColor="#9b815f" stopOpacity="0" /></linearGradient></defs>{points && <><path d={fillPath} fill="url(#revenue-fill)" /><polyline fill="none" points={points} stroke="#8f7757" strokeWidth="2" vectorEffect="non-scaling-stroke" />{points.split(" ").map((point) => { const [cx, cy] = point.split(","); return <circle cx={cx} cy={cy} fill="#f8f7f4" key={point} r="3" stroke="#8f7757" strokeWidth="2" />; })}</>}</svg><div className="chart-x-labels">{revenue.map((item, index) => <span key={`${item.label}-${index}`}>{item.label}</span>)}</div></div>;
 }
 
 function OwnerAccess({ navigate }) {
@@ -1959,13 +1748,13 @@ function OwnerDashboard({ navigate, user, onLogout }) {
     <OwnerShell page="/owner" navigate={navigate} user={user} onLogout={onLogout}>
       <PageTitle eyebrow="STORE OVERVIEW" title={`Good morning, ${user?.fullname?.split(" ")[0] || "there"}`} description="Live overview of your store." action={<div className="owner-title-actions"><Button onClick={exportReport}><Icon name="download" size={15} />Export report</Button><Button className="screen-button-dark" onClick={() => navigate("ownerProducts")}><Icon name="plus" size={15} />Add product</Button></div>} />
       {loadError && <p className="account-alert" role="alert">{loadError}</p>}
-      <div className="metrics-grid"><MetricCard icon="dollar" label="Net revenue" value={`$${Number(dashboard?.metrics.revenue || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} trend={`${range} total`} comparisonText="" /><MetricCard icon="cart" label="Orders" value={dashboard?.metrics.orders ?? "—"} trend={`${range} total`} comparisonText="" /><MetricCard icon="account" label="Customers" value={dashboard?.metrics.customers ?? "—"} trend="registered accounts" comparisonText="" /><MetricCard icon="boxes" label="Products" value={dashboard?.metrics.products ?? "—"} trend="active catalog" comparisonText="" /></div>
+      <div className="metrics-grid"><MetricCard icon="dollar" label="Net revenue" value={formatCurrency(Number(dashboard?.metrics.revenue || 0))} trend={`${range} total`} comparisonText="" /><MetricCard icon="cart" label="Orders" value={dashboard?.metrics.orders ?? "—"} trend={`${range} total`} comparisonText="" /><MetricCard icon="account" label="Customers" value={dashboard?.metrics.customers ?? "—"} trend="registered accounts" comparisonText="" /><MetricCard icon="boxes" label="Products" value={dashboard?.metrics.products ?? "—"} trend="active catalog" comparisonText="" /></div>
       <div className="analytics-grid">
-        <section className="admin-card revenue-card"><div className="admin-card-heading"><div><h2>Revenue overview</h2><p>Revenue performance over time</p></div><div className="chart-tabs">{["7 days", "30 days", "12 months"].map((item) => <button aria-pressed={range === item} className={range === item ? "is-active" : ""} key={item} onClick={() => setRange(item)} type="button">{item}</button>)}</div></div><RevenueChart range={range} revenue={dashboard?.revenue || []} /><div className="chart-legend"><span /><b>Revenue</b><small>USD</small></div></section>
+        <section className="admin-card revenue-card"><div className="admin-card-heading"><div><h2>Revenue overview</h2><p>Revenue performance over time</p></div><div className="chart-tabs">{["7 days", "30 days", "12 months"].map((item) => <button aria-pressed={range === item} className={range === item ? "is-active" : ""} key={item} onClick={() => setRange(item)} type="button">{item}</button>)}</div></div><RevenueChart range={range} revenue={dashboard?.revenue || []} /><div className="chart-legend"><span /><b>Revenue</b><small>INR</small></div></section>
         <section className="admin-card category-card"><div className="admin-card-heading"><div><h2>Top categories</h2><p>Share of total sales</p></div><span aria-hidden="true">···</span></div>{(dashboard?.categories || []).length ? dashboard.categories.map((item, index) => <div className="category-progress" key={item.name}><div><span><i className={`category-dot category-dot-${index % 4}`} />{item.name}</span><b>{item.share}%</b></div><span className="progress-track"><i style={{ width: `${item.share}%` }} /></span></div>) : <p>No sales data for this period yet.</p>}</section>
       </div>
-      <section className="admin-card recent-orders-card"><div className="admin-card-heading"><div><h2>Recent orders</h2><p>Your latest customer orders</p></div><button className="admin-link-button" onClick={() => navigate("ownerOrders")} type="button">View all <Icon name="chevronRight" size={14} /></button></div><div className="admin-table-scroll"><table className="admin-table"><thead><tr>{["Order", "Customer", "Date", "Amount", "Status"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{(dashboard?.recentOrders || []).map((order) => <tr key={order._id}><td><span className="order-number-dot" />{order.orderNumber}</td><td>{order.customer?.fullname || "Customer"}</td><td>{new Date(order.createdAt).toLocaleDateString()}</td><td>${Number(order.total).toFixed(2)}</td><td className={`status-cell status-${order.status.toLowerCase()}`}>{order.status}</td></tr>)}{dashboard && !dashboard.recentOrders.length && <tr><td colSpan="5">No orders have been placed yet.</td></tr>}</tbody></table></div></section>
-      <button className="low-stock-banner" onClick={() => navigate("ownerInventory")} type="button"><span className="alert-icon"><Icon name="alert" size={17} /></span><span><strong>{dashboard?.lowStock ?? "—"} products are low in stock</strong><small>Active products with five or fewer units available.</small></span><span className="low-stock-action">Review inventory <Icon name="arrow" size={14} /></span></button>
+      <section className="admin-card recent-orders-card"><div className="admin-card-heading"><div><h2>Recent orders</h2><p>Your latest customer orders</p></div><button className="admin-link-button" onClick={() => navigate("ownerOrders")} type="button">View all <Icon name="chevronRight" size={14} /></button></div><div className="admin-table-scroll"><table className="admin-table"><thead><tr>{["Order", "Customer", "Date", "Amount", "Status"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{(dashboard?.recentOrders || []).map((order) => <tr key={order._id}><td><span className="order-number-dot" />{order.orderNumber}</td><td>{order.customer?.fullname || "Customer"}</td><td>{new Date(order.createdAt).toLocaleDateString()}</td><td>{formatCurrency(order.total)}</td><td className={`status-cell status-${order.status.toLowerCase()}`}>{order.status}</td></tr>)}{dashboard && !dashboard.recentOrders.length && <tr><td colSpan="5">No orders have been placed yet.</td></tr>}</tbody></table></div></section>
+      <button className="low-stock-banner" onClick={() => navigate("ownerInventory")} type="button"><span className="alert-icon"><Icon name="alert" size={17} /></span><span><strong>{dashboard?.lowStock ?? "—"} products are low in stock</strong><small>Active products at or below their reorder point.</small></span><span className="low-stock-action">Review inventory <Icon name="arrow" size={14} /></span></button>
     </OwnerShell>
   );
 }
@@ -1982,8 +1771,15 @@ function OwnerProducts({ navigate, user, onLogout }) {
   const [view, setView] = useState("list");
   const [dialog, setDialog] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [productImage, setProductImage] = useState("");
+  const [imageError, setImageError] = useState("");
+  const [customCategory, setCustomCategory] = useState(false);
   const dialogRef = useRef(null);
   const returnFocusRef = useRef(null);
+  const productCategories = [...new Set([
+    ...OWNER_PRODUCT_CATEGORIES,
+    ...items.map((item) => item.category?.trim()).filter(Boolean),
+  ])].sort((a, b) => a.localeCompare(b));
   async function reloadProducts() {
     setLoading(true);
     try {
@@ -2018,6 +1814,9 @@ function OwnerProducts({ navigate, user, onLogout }) {
   async function action(product, actionName) {
     if (actionName === "Edit") {
       setEditingItem(product);
+      setProductImage(product.image || "");
+      setImageError("");
+      setCustomCategory(false);
       setDialog(true);
       setMenu("");
       return;
@@ -2055,13 +1854,23 @@ function OwnerProducts({ navigate, user, onLogout }) {
     }
     nameInput.setCustomValidity("");
     const formData = new FormData(form);
+    const lines = (field) => String(formData.get(field) || "").split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
     const body = {
       name: productName,
-      category: String(formData.get("category")),
+      category: String(
+        formData.get("category") === "__other__"
+          ? formData.get("customCategory") || ""
+          : formData.get("category") || "",
+      ).trim(),
       price: Number(formData.get("price")),
       stock: Number(formData.get("stock") || 0),
       status: String(formData.get("status")),
-      image: String(formData.get("image") || ""),
+      color: String(formData.get("color") || "").trim(),
+      description: String(formData.get("description") || "").trim(),
+      features: lines("features"),
+      specifications: lines("specifications"),
+      careInstructions: String(formData.get("careInstructions") || "").trim(),
+      image: productImage,
     };
     setSaving(true);
     try {
@@ -2078,6 +1887,34 @@ function OwnerProducts({ navigate, user, onLogout }) {
     }
   }
 
+  async function selectProductImage(event) {
+    const file = event.currentTarget.files?.[0];
+    if (!file) return;
+    setImageError("");
+    if (!file.type.startsWith("image/")) {
+      setImageError("Choose an image file.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setImageError("Choose an image smaller than 2 MB.");
+      event.currentTarget.value = "";
+      return;
+    }
+
+    try {
+      const imageData = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("The selected image could not be read."));
+        reader.readAsDataURL(file);
+      });
+      if (typeof imageData !== "string") throw new Error("The selected image could not be read.");
+      setProductImage(imageData);
+    } catch (readError) {
+      setImageError(readError.message);
+    }
+  }
+
   useEffect(() => {
     if (!dialog) return undefined;
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -2088,7 +1925,7 @@ function OwnerProducts({ navigate, user, onLogout }) {
         return;
       }
       if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = [...dialogRef.current.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled)")];
+      const focusable = [...dialogRef.current.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")];
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) {
@@ -2108,7 +1945,7 @@ function OwnerProducts({ navigate, user, onLogout }) {
 
   return (
     <OwnerShell page="/owner/products" navigate={navigate} user={user} onLogout={onLogout}>
-      <PageTitle eyebrow="YOUR CATALOG" title="Products" description="Manage your catalog, pricing and availability." action={<Button className="screen-button-dark" onClick={() => { setEditingItem(null); setDialog(true); }}><Icon name="plus" size={15} />Add product</Button>} />
+      <PageTitle eyebrow="YOUR CATALOG" title="Products" description="Manage your catalog, pricing and availability." action={<Button className="screen-button-dark" onClick={() => { setEditingItem(null); setProductImage(""); setImageError(""); setCustomCategory(false); setDialog(true); }}><Icon name="plus" size={15} />Add product</Button>} />
       {loadError && <p className="account-alert" role="alert">{loadError}</p>}
       <div className="product-kpis">{[["Total products", productCounts.total], ["Active", productCounts.active], ["Drafts", productCounts.drafts], ["Archived", productCounts.archived]].map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div>
       <section className="admin-card product-management-card">
@@ -2122,7 +1959,7 @@ function OwnerProducts({ navigate, user, onLogout }) {
                 {filtered.length ? filtered.map((item) => (
                   <tr key={item.id}>
                     <td><div className="management-product"><span className="management-thumb">{item.image ? <img alt="" src={item.image} /> : item.initials}</span><strong>{item.name}</strong></div></td>
-                    <td>{item.category}</td><td>${item.price}</td><td>{item.stock}</td>
+                    <td>{item.category}</td><td>{formatCurrency(item.price)}</td><td>{item.stock}</td>
                     <td><span className={`admin-status status-pill-${item.status.toLowerCase().replace(" ", "-")}`}><i />{item.status}</span></td>
                     <td>{item.updated}</td>
                     <td className="row-menu-cell">
@@ -2143,14 +1980,59 @@ function OwnerProducts({ navigate, user, onLogout }) {
                 {menu === item.id && <div className="row-action-menu">{["Edit", "Duplicate", "Archive", "Delete"].map((entry) => <button className={entry === "Delete" ? "is-danger" : ""} key={entry} onClick={() => action(item, entry)} type="button">{entry}</button>)}</div>}
                 <div className="management-grid-image">{item.image ? <img alt="" src={item.image} /> : item.initials}</div>
                 <span className={`admin-status status-pill-${item.status.toLowerCase().replace(" ", "-")}`}><i />{item.status}</span>
-                <h2>{item.name}</h2><p>{item.category} · ${item.price}</p>
+                <h2>{item.name}</h2><p>{item.category} · {formatCurrency(item.price)}</p>
               </article>
             )) : <p>No products match these filters.</p>}
           </div>
         )}
         <div className="management-pagination"><span>Showing {filtered.length ? 1 : 0}–{filtered.length} of {items.length} products</span></div>
       </section>
-      {dialog && <div className="screen-modal-backdrop" onClick={() => setDialog(false)}><form aria-labelledby="product-dialog-title" aria-modal="true" className="screen-modal" onClick={(event) => event.stopPropagation()} onSubmit={saveProduct} ref={dialogRef} role="dialog"><button aria-label="Close dialog" className="modal-close" onClick={() => setDialog(false)} type="button"><Icon name="close" size={18} /></button><p className="eyebrow section-eyebrow">YOUR COLLECTION</p><h2 id="product-dialog-title">{editingItem ? "Edit product" : "Add a product"}</h2><label>Product name<input defaultValue={editingItem?.name || ""} name="name" onInput={(event) => event.currentTarget.setCustomValidity("")} placeholder="A thoughtful new thing" required /></label><label>Category<input defaultValue={editingItem?.category || "Accessories"} name="category" required /></label><label>Price<input defaultValue={editingItem?.price ?? ""} min="0" name="price" placeholder="0.00" required type="number" /></label><label>Stock<input defaultValue={editingItem?.stock ?? 0} min="0" name="stock" required type="number" /></label><label>Status<select defaultValue={editingItem?.rawStatus || "Active"} name="status"><option>Active</option><option>Draft</option><option>Archived</option></select></label><label>Image URL<input defaultValue={editingItem?.image || ""} name="image" type="url" /></label><Button className="screen-button-dark" disabled={saving} type="submit">{saving ? "Saving…" : editingItem ? "Save changes" : "Save product"}</Button></form></div>}
+      {dialog && (
+        <div className="screen-modal-backdrop" onClick={() => setDialog(false)}>
+          <form
+            aria-labelledby="product-dialog-title"
+            aria-modal="true"
+            className="screen-modal"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={saveProduct}
+            ref={dialogRef}
+            role="dialog"
+          >
+            <button aria-label="Close dialog" className="modal-close" onClick={() => setDialog(false)} type="button"><Icon name="close" size={18} /></button>
+            <p className="eyebrow section-eyebrow">YOUR COLLECTION</p>
+            <h2 id="product-dialog-title">{editingItem ? "Edit product" : "Add a product"}</h2>
+            <label>Product name<input defaultValue={editingItem?.name || ""} name="name" onInput={(event) => event.currentTarget.setCustomValidity("")} placeholder="A thoughtful new thing" required /></label>
+            <label>
+              Category
+              <select
+                defaultValue={editingItem?.category || ""}
+                name="category"
+                onChange={(event) => setCustomCategory(event.target.value === "__other__")}
+                required
+              >
+                <option disabled value="">Select a category</option>
+                {productCategories.map((item) => <option key={item} value={item}>{item}</option>)}
+                <option value="__other__">Other (enter a new category)</option>
+              </select>
+            </label>
+            {customCategory && <label>New category<input maxLength="80" name="customCategory" placeholder="Enter category name" required /></label>}
+            <label>Price<input defaultValue={editingItem?.price ?? ""} min="0" name="price" placeholder="0.00" required type="number" /></label>
+            <label>Stock<input defaultValue={editingItem?.stock ?? 0} min="0" name="stock" required type="number" /></label>
+            <label>Status<select defaultValue={editingItem?.rawStatus || "Active"} name="status"><option>Active</option><option>Draft</option><option>Archived</option></select></label>
+            <label>Image URL<input name="image" onChange={(event) => { setProductImage(event.target.value); setImageError(""); }} placeholder="https://…" type="url" value={productImage.startsWith("data:") ? "" : productImage} /></label>
+            <label className="product-gallery-upload">Or choose from your gallery<input accept="image/*" onChange={selectProductImage} type="file" /></label>
+            {imageError && <p className="product-image-error" role="alert">{imageError}</p>}
+            {productImage && <div className="product-image-preview"><img alt="Selected product preview" src={productImage} /><button onClick={() => { setProductImage(""); setImageError(""); }} type="button">Remove image</button></div>}
+            <p className="product-image-help">Image files up to 2 MB. Gallery images are saved with the product.</p>
+            <label>Color<input defaultValue={editingItem?.color || ""} maxLength="80" name="color" /></label>
+            <label>Description<textarea defaultValue={editingItem?.description || ""} maxLength="2000" name="description" rows="3" /></label>
+            <label>Features (one per line)<textarea defaultValue={(editingItem?.features || []).join("\n")} name="features" rows="3" /></label>
+            <label>Specifications (one per line)<textarea defaultValue={(editingItem?.specifications || []).join("\n")} name="specifications" rows="3" /></label>
+            <label>Care instructions<textarea defaultValue={editingItem?.careInstructions || ""} maxLength="1000" name="careInstructions" rows="2" /></label>
+            <Button className="screen-button-dark" disabled={saving} type="submit">{saving ? "Saving…" : editingItem ? "Save changes" : "Save product"}</Button>
+          </form>
+        </div>
+      )}
     </OwnerShell>
   );
 }
@@ -2159,6 +2041,8 @@ function OwnerOrders({ navigate, user, onLogout }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [shipmentOrder, setShipmentOrder] = useState(null);
+  const [savingShipment, setSavingShipment] = useState(false);
 
   useEffect(() => {
     apiRequest("/owners/orders")
@@ -2167,17 +2051,36 @@ function OwnerOrders({ navigate, user, onLogout }) {
       .finally(() => setLoading(false));
   }, []);
 
-  async function updateOrder(orderId, status) {
+  async function updateOrder(orderId, status, shipment = {}) {
     setError("");
     try {
       const { order } = await apiRequest(`/owners/orders/${orderId}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...shipment }),
       });
       setOrders((current) => current.map((item) => item._id === orderId ? order : item));
+      return true;
     } catch (requestError) {
       setError(requestError.message);
+      return false;
     }
+  }
+
+  async function saveShipment(event) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const shipment = {
+      trackingNumber: String(formData.get("trackingNumber") || "").trim(),
+      shippingCarrier: String(formData.get("shippingCarrier") || "").trim(),
+      trackingUrl: String(formData.get("trackingUrl") || "").trim(),
+    };
+    if (!shipment.shippingCarrier) delete shipment.shippingCarrier;
+    if (!shipment.trackingUrl) delete shipment.trackingUrl;
+
+    setSavingShipment(true);
+    const saved = await updateOrder(shipmentOrder._id, "Shipped", shipment);
+    setSavingShipment(false);
+    if (saved) setShipmentOrder(null);
   }
 
   return (
@@ -2187,22 +2090,60 @@ function OwnerOrders({ navigate, user, onLogout }) {
       <section className="admin-card product-management-card">
         <div className="admin-table-scroll">
           <table className="admin-table">
-            <thead><tr>{["Order", "Customer", "Date", "Items", "Total", "Status"].map((item) => <th key={item}>{item}</th>)}</tr></thead>
+            <thead><tr>{["Order", "Customer", "Date", "Items", "Total", "Status", "Tracking"].map((item) => <th key={item}>{item}</th>)}</tr></thead>
             <tbody>
-              {loading ? <tr><td colSpan="6">Loading orders…</td></tr> : orders.length ? orders.map((order) => (
+              {loading ? <tr><td colSpan="7">Loading orders…</td></tr> : orders.length ? orders.map((order) => (
                 <tr key={order._id}>
                   <td>{order.orderNumber}</td>
                   <td>{order.customer?.fullname || "Customer"}<small>{order.customer?.email}</small></td>
                   <td>{new Date(order.createdAt).toLocaleDateString()}</td>
                   <td>{order.items.reduce((count, item) => count + item.quantity, 0)}</td>
-                  <td>${Number(order.total).toFixed(2)}</td>
-                  <td><select aria-label={`Update status for ${order.orderNumber}`} onChange={(event) => updateOrder(order._id, event.target.value)} value={order.status}><option>Processing</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select></td>
+                  <td>{formatCurrency(order.total)}</td>
+                  <td><select aria-label={`Update status for ${order.orderNumber}`} onChange={(event) => {
+                    if (event.target.value === "Shipped") setShipmentOrder(order);
+                    else updateOrder(order._id, event.target.value);
+                  }} value={order.status}><option>Processing</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select></td>
+                  <td>
+                    {order.trackingNumber ? (
+                      <div className="owner-order-tracking">
+                        <span>{order.shippingCarrier ? `${order.shippingCarrier} · ` : ""}{order.trackingNumber}</span>
+                        {order.trackingUrl && <a href={order.trackingUrl} rel="noopener noreferrer" target="_blank">Track</a>}
+                      </div>
+                    ) : order.status === "Shipped" ? (
+                      <button className="admin-link-button" onClick={() => setShipmentOrder(order)} type="button">Add tracking</button>
+                    ) : "—"}
+                  </td>
                 </tr>
-              )) : <tr><td colSpan="6">No orders have been placed yet.</td></tr>}
+              )) : <tr><td colSpan="7">No orders have been placed yet.</td></tr>}
             </tbody>
           </table>
         </div>
       </section>
+      {shipmentOrder && (
+        <div className="screen-modal-backdrop" onClick={() => setShipmentOrder(null)}>
+          <form
+            aria-labelledby="shipment-dialog-title"
+            aria-modal="true"
+            className="screen-modal"
+            key={shipmentOrder._id}
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={saveShipment}
+            role="dialog"
+          >
+            <button aria-label="Close dialog" className="modal-close" onClick={() => setShipmentOrder(null)} type="button">
+              <Icon name="close" size={18} />
+            </button>
+            <p className="eyebrow section-eyebrow">SHIP ORDER</p>
+            <h2 id="shipment-dialog-title">{shipmentOrder.trackingNumber ? "Update tracking" : "Add tracking details"}</h2>
+            <label>Carrier<input defaultValue={shipmentOrder.shippingCarrier || ""} maxLength={80} name="shippingCarrier" placeholder="Carrier name" /></label>
+            <label>Tracking number<input autoFocus defaultValue={shipmentOrder.trackingNumber || ""} maxLength={120} name="trackingNumber" required /></label>
+            <label>Tracking URL<input defaultValue={shipmentOrder.trackingUrl || ""} maxLength={2048} name="trackingUrl" placeholder="https://…" type="url" /></label>
+            <Button className="screen-button-dark" disabled={savingShipment} type="submit">
+              {savingShipment ? "Saving…" : "Save and mark shipped"}
+            </Button>
+          </form>
+        </div>
+      )}
     </OwnerShell>
   );
 }
@@ -2278,7 +2219,7 @@ function OwnerCustomers({ navigate, user, onLogout }) {
                   </td>
                   <td>{customer.createdAt ? new Date(customer.createdAt).toLocaleDateString() : "—"}</td>
                   <td>{customer.orders}</td>
-                  <td>${Number(customer.spent).toFixed(2)}</td>
+                  <td>{formatCurrency(customer.spent)}</td>
                 </tr>
               )) : <tr><td colSpan="4">{search ? "No matching customers found." : "No customer accounts yet."}</td></tr>}
             </tbody>
@@ -2347,7 +2288,7 @@ function OwnerInventory({ navigate, user, onLogout }) {
       <PageTitle eyebrow="YOUR CATALOG / STOCK" title="Inventory" description="Keep every piece ready for its next home." />
       {loadError && <p className="account-alert" role="alert">{loadError}</p>}
       <div className="inventory-alert"><span><Icon name="alert" size={18} /></span><div><strong>{lowStock.length} items need attention</strong><p>Restock these pieces before they go out of stock.</p></div><Button onClick={() => document.getElementById("inventory-table")?.scrollIntoView({ behavior: "smooth" })}>Review low stock <Icon name="arrow" size={14} /></Button></div>
-      <div className="metrics-grid inventory-metrics"><MetricCard icon="dollar" label="Stock value" value={`$${rows.reduce((sum, row) => sum + row.onHand * row.price, 0).toLocaleString()}`} trend="at retail price" comparisonText="" /><MetricCard icon="package" label="In stock" value={rows.reduce((sum, row) => sum + row.onHand, 0)} trend="units available" comparisonText="" /><MetricCard icon="alert" label="Low stock" value={lowStock.length} trend="restock alerts" comparisonText="" /><MetricCard icon="close" label="Out of stock" value={outOfStock.length} trend="products unavailable" comparisonText="" /></div>
+      <div className="metrics-grid inventory-metrics"><MetricCard icon="dollar" label="Stock value" value={formatCurrency(rows.reduce((sum, row) => sum + row.onHand * row.price, 0))} trend="at retail price" comparisonText="" /><MetricCard icon="package" label="In stock" value={rows.reduce((sum, row) => sum + row.onHand, 0)} trend="units available" comparisonText="" /><MetricCard icon="alert" label="Low stock" value={lowStock.length} trend="restock alerts" comparisonText="" /><MetricCard icon="close" label="Out of stock" value={outOfStock.length} trend="products unavailable" comparisonText="" /></div>
       <div className="inventory-insights">
         <section className="admin-card low-stock-card"><div className="admin-card-heading"><div><h2>Low stock alerts</h2><p>Pieces to replenish soon</p></div><span className="attention-count">{String(lowStock.length).padStart(2, "0")}</span></div>{loading ? <p>Loading inventory…</p> : lowStock.length ? lowStock.slice(0, 3).map((row, index) => { const left = row.onHand - row.reserved; return <div className="restock-row" key={row.sku}><span className={`restock-product-mark restock-mark-${index}`}><Icon name="package" size={16} /></span><span className="restock-product-copy"><strong>{row.name}</strong><small>{left} left <i className="restock-progress"><i style={{ width: `${Math.min(100, (left / Math.max(1, row.reorder)) * 100)}%` }} /></i></small></span><Button disabled={restockingId === row.id} onClick={() => restock(row)}>{restockingId === row.id ? "Updating…" : "Restock"}</Button></div>; }) : <p>No low-stock products right now.</p>}</section>
         <section className="admin-card inventory-health"><div className="admin-card-heading"><div><h2>Inventory health</h2><p>A view across your collection</p></div></div><div className="health-chart-area"><div aria-label={`Inventory health: ${healthyPercent}% healthy, ${lowStockPercent}% low stock, ${outOfStockPercent}% out of stock`} className="health-donut" style={{ background: stockGradient }}><span><b>{rows.length}</b><small>products</small></span></div><div className="health-legend"><span><i />Healthy <b>{healthyPercent}%</b></span><span><i />Low stock <b>{lowStockPercent}%</b></span><span><i />Out of stock <b>{outOfStockPercent}%</b></span></div></div></section>
@@ -2374,6 +2315,7 @@ export default function ScreenPages({
 }) {
   const auth = useSelector((state) => state.auth);
   const isOwner = auth.user?.role === "owner" || auth.user?.role === "admin";
+  const isAnalyticsOwner = auth.user?.role === "owner";
   const ownerEntry = auth.profileStatus === "loading"
     ? <main className="account-access" aria-live="polite">Checking owner access…</main>
     : isOwner
@@ -2391,13 +2333,25 @@ export default function ScreenPages({
   const ownerCustomers = isOwner
     ? <OwnerCustomers navigate={navigate} onLogout={onLogout} user={auth.user} />
     : <OwnerAccess navigate={navigate} />;
+  const ownerAnalytics = auth.profileStatus === "loading"
+    ? <main className="account-access" aria-live="polite">Checking owner access…</main>
+    : isAnalyticsOwner
+      ? (
+        <OwnerShell page="/owner/analytics" navigate={navigate} user={auth.user} onLogout={onLogout}>
+          <AnalyticsPage navigate={navigate} user={auth.user} />
+        </OwnerShell>
+      )
+      : auth.user
+        ? <AnalyticsDenied navigate={navigate} user={auth.user} />
+        : <OwnerAccess navigate={navigate} />;
   const routes = {
-    product: <ProductDetails addToBag={addToBag} catalogProduct={product} favorites={favorites} navigate={navigate} toggleFavorite={toggleFavorite} />,
+    product: <ProductDetails key={product?.id} addToBag={addToBag} catalogProduct={product} favorites={favorites} navigate={navigate} products={products} toggleFavorite={toggleFavorite} />,
     cart: <ShoppingCart addToBag={addToBag} bag={bag} changeQuantity={changeQuantity} navigate={navigate} products={products} removeFromBag={removeFromBag} />,
     checkout: <Checkout bag={bag} navigate={navigate} onOrderPlaced={onOrderPlaced} />,
     account: <AccountAccess navigate={navigate} />,
     profile: <CustomerProfile addToBag={addToBag} favorites={favorites} navigate={navigate} onLogout={onLogout} products={products} toggleFavorite={toggleFavorite} />,
     owner: ownerEntry,
+    ownerAnalytics,
     ownerProducts,
     ownerInventory,
     ownerOrders,

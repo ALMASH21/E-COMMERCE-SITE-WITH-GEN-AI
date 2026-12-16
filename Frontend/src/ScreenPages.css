@@ -520,7 +520,7 @@
   stroke: #dc2626;
 }
 
-.flowstep-btn-zyron {
+.flowstep-btn-ai {
   width: 100%;
   height: 48px;
   border-radius: 6px;
@@ -537,7 +537,7 @@
   transition: all 150ms ease;
 }
 
-.flowstep-btn-zyron:hover {
+.flowstep-btn-ai:hover {
   background: #ebebeb;
 }
 
@@ -669,6 +669,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: 0;
+  color: #737373;
+  cursor: pointer;
 }
 
 .flowstep-rec-img-wrap img {
@@ -689,267 +693,20 @@
   margin: 20px 0 8px;
 }
 
+.flowstep-rec-name button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .flowstep-rec-price {
   font-size: 14px;
   color: #737373;
   margin: 0 0 16px;
-}
-
-.flowstep-rec-zyron-btn {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  background: #f5f5f5;
-  color: #171717;
-  border: none;
-  border-radius: 9999px;
-  padding: 8px 14px;
-  cursor: pointer;
-  transition: background 150ms ease;
-}
-
-.flowstep-rec-zyron-btn:hover {
-  background: #e5e5e5;
-}
-
-/* Ask Zyron interactive bottom-right drawer */
-.flowstep-zyron-drawer {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  width: 384px;
-  max-width: calc(100vw - 48px);
-  background: #ffffff;
-  border: 1px solid #e5e5e5;
-  border-radius: 16px;
-  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-  z-index: 1000;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  animation: slideUp 200ms ease-out;
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.flowstep-zyron-header {
-  background: #171717;
-  color: #ffffff;
-  padding: 16px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.flowstep-zyron-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.flowstep-zyron-badge {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgb(255 255 255 / 0.15);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.flowstep-zyron-name {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0;
-  line-height: 1.2;
-}
-
-.flowstep-zyron-sub {
-  font-size: 12px;
-  color: rgb(255 255 255 / 0.75);
-  margin: 0;
-  line-height: 1.2;
-}
-
-.flowstep-zyron-close {
-  background: transparent;
-  border: none;
-  color: rgb(255 255 255 / 0.75);
-  cursor: pointer;
-  padding: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  transition: background 150ms ease, color 150ms ease;
-}
-
-.flowstep-zyron-close:hover {
-  background: rgb(255 255 255 / 0.1);
-  color: #ffffff;
-}
-
-.flowstep-zyron-body {
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-height: 480px;
-  overflow-y: auto;
-}
-
-.flowstep-zyron-eyebrow {
-  font-size: 11px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  color: #737373;
-  margin: 0;
-}
-
-.flowstep-zyron-target-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: #171717;
-  margin: 4px 0 0;
-}
-
-.flowstep-zyron-analysis-box {
-  background: #f5f5f5;
-  border-radius: 12px;
-  padding: 16px;
-}
-
-.flowstep-zyron-text {
-  font-size: 14px;
-  line-height: 1.6;
-  color: #171717;
-  margin: 0 0 16px;
-}
-
-.flowstep-zyron-stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.flowstep-stat-tile {
-  background: #ffffff;
-  border-radius: 8px;
-  padding: 8px;
-  text-align: center;
-}
-
-.flowstep-stat-tile .stat-label {
-  font-size: 10px;
-  color: #737373;
-  margin: 0;
-}
-
-.flowstep-stat-tile .stat-value {
-  font-size: 14px;
-  font-weight: 600;
-  color: #171717;
-  margin: 4px 0 0;
-}
-
-.flowstep-zyron-thread {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.flowstep-chat-bubble {
-  padding: 10px 14px;
-  border-radius: 12px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.flowstep-chat-bubble.is-user {
-  background: #171717;
-  color: #ffffff;
-  align-self: flex-end;
-  max-width: 85%;
-}
-
-.flowstep-chat-bubble.is-zyron {
-  background: #f5f5f5;
-  color: #171717;
-  align-self: flex-start;
-  max-width: 90%;
-}
-
-.flowstep-zyron-quick-prompts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.flowstep-zyron-quick-prompts button {
-  font-size: 12px;
-  padding: 6px 12px;
-  border-radius: 9999px;
-  border: 1px solid #e5e5e5;
-  background: #ffffff;
-  color: #171717;
-  cursor: pointer;
-  transition: all 150ms ease;
-}
-
-.flowstep-zyron-quick-prompts button:hover {
-  background: #f5f5f5;
-}
-
-.flowstep-zyron-input-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.flowstep-zyron-input-row input {
-  flex: 1;
-  height: 40px;
-  border-radius: 9999px;
-  border: 1px solid #e5e5e5;
-  padding: 0 16px;
-  font-size: 14px;
-  outline: none;
-  transition: border-color 150ms ease;
-}
-
-.flowstep-zyron-input-row input:focus {
-  border-color: #171717;
-}
-
-.flowstep-zyron-send-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: #171717;
-  color: #ffffff;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background 150ms ease;
-}
-
-.flowstep-zyron-send-btn:hover {
-  background: #262626;
 }
 
 .recommendations {
@@ -3293,6 +3050,8 @@
   position: relative;
   display: grid;
   width: min(100%, 410px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   gap: 12px;
   padding: 26px;
   border: 1px solid var(--line);
@@ -3325,6 +3084,47 @@
   border: 1px solid #dedad2;
   background: transparent;
   font-size: 10px;
+}
+
+.screen-modal .product-gallery-upload input {
+  height: auto;
+  padding: 8px;
+  border-style: dashed;
+}
+
+.product-image-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.product-image-preview img {
+  width: 64px;
+  height: 64px;
+  border: 1px solid #dedad2;
+  object-fit: cover;
+}
+
+.product-image-preview button {
+  padding: 0;
+  background: transparent;
+  color: #8b5144;
+  font: inherit;
+  cursor: pointer;
+}
+
+.product-image-help,
+.product-image-error {
+  margin: -6px 0 0;
+  font-size: 9px;
+}
+
+.product-image-help {
+  color: #858078;
+}
+
+.product-image-error {
+  color: #a33e32;
 }
 
 .modal-close {
@@ -5126,7 +4926,36 @@
 
 .flowstep-order-col-status {
   display: flex;
+  flex-direction: column;
   justify-content: flex-end;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.flowstep-order-tracking {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  max-width: 180px;
+  color: #737373;
+  font-size: 11px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.flowstep-order-tracking a,
+.owner-order-tracking a {
+  color: #514d46;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.owner-order-tracking {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .flowstep-status-chip {
@@ -5153,6 +4982,11 @@
   }
   .flowstep-order-col-total {
     margin-left: 0;
+  }
+  .flowstep-order-col-status,
+  .flowstep-order-tracking {
+    align-items: flex-start;
+    text-align: left;
   }
 }
 
