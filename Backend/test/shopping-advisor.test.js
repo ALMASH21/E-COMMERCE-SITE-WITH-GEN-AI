@@ -6,17 +6,30 @@ test("advisor replies use INR currency labels", () => {
     assert.equal(normalizeAdvisorCurrency("The price is $1,200.00 USD."), "The price is ₹1,200.00 INR.");
 });
 
-test("policy retrieval returns both conflicting shipping facts with their sources", () => {
+test("policy retrieval returns the confirmed shipping rule with its source", () => {
     const sources = retrieveStoreKnowledge("shipping cost");
 
-    assert.equal(sources.length, 2);
-    assert.ok(sources.some((source) => source.id === "storefront-shipping"));
-    assert.ok(sources.some((source) => source.id === "checkout-shipping"));
-    assert.ok(sources.every((source) => source.source));
+    assert.equal(sources.length, 1);
+    assert.equal(sources[0].id, "shipping-policy");
+    assert.match(sources[0].text, /complimentary on every order/i);
 });
 
-test("policy retrieval does not invent warranty or support policies", () => {
-    assert.deepEqual(retrieveStoreKnowledge("warranty support contact"), []);
+test("policy retrieval cites warranty limits and does not invent support contacts", () => {
+    const sources = retrieveStoreKnowledge("warranty support contact");
+
+    assert.ok(sources.some((source) => source.id === "warranty-policy"));
+    assert.ok(sources.some((source) => source.id === "support-contact"));
+    assert.ok(sources.every((source) => source.source));
+    assert.match(sources.find((source) => source.id === "support-contact").text, /has not published/i);
+});
+
+test("policy retrieval returns the confirmed returns and manual refund terms", () => {
+    const sources = retrieveStoreKnowledge("returns refund");
+
+    assert.equal(sources.length, 1);
+    assert.equal(sources[0].id, "returns-refunds-policy");
+    assert.match(sources[0].text, /within 30 days/i);
+    assert.match(sources[0].text, /not automatic/i);
 });
 
 test("product search only queries active products with available stock", async () => {
@@ -49,6 +62,51 @@ test("product search only queries active products with available stock", async (
     assert.deepEqual(capturedFilter.stock, { $gt: 0 });
     assert.deepEqual(capturedFilter.$expr.$lte[1], 150);
     assert.equal(result.products[0].name, "Leather tote");
+});
+
+test("product search ranks catalog matches across multiple gift requirements", async () => {
+    let capturedFilter;
+    const products = [
+        {
+            _id: "507f1f77bcf86cd799439011",
+            name: "Desk organiser",
+            category: "Accessories",
+            description: "A tidy workspace essential.",
+            price: 60,
+            stock: 2,
+            status: "Active",
+        },
+        {
+            _id: "507f1f77bcf86cd799439012",
+            name: "Desk set for teammates",
+            category: "Office gifts",
+            description: "A thoughtful welcome gift.",
+            price: 80,
+            stock: 1,
+            status: "Active",
+        },
+    ];
+    const model = {
+        find(filter) {
+            capturedFilter = filter;
+            return {
+                sort() {
+                    return {
+                        async limit(limit) {
+                            assert.equal(limit, 100);
+                            return products;
+                        },
+                    };
+                },
+            };
+        },
+    };
+
+    const result = await searchProducts({ query: "desk gift for team under ₹100" }, model);
+
+    assert.equal(capturedFilter.$or.length, 12);
+    assert.equal(result.products[0].name, "Desk set for teammates");
+    assert.deepEqual(result.products.map((product) => product.name), ["Desk set for teammates", "Desk organiser"]);
 });
 
 test("selected product comparison returns current and selected products in order", async () => {

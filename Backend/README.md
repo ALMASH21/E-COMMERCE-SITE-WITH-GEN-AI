@@ -1,30 +1,67 @@
-# FasGifts
+# FasGifts — Backend
 
-FasGifts is an e-commerce application with a customer storefront and an owner workspace.
+Express 5 + Mongoose 9 API for the FasGifts storefront, owner workspace, Gemini shopping advisor, and owner-only Ollama analytics.
 
-## Run locally
+For the full project overview, architecture, environment table, and API reference, see the [root README](../README.md).
 
-1. Start MongoDB locally, or set `MONGODB_URI` to your MongoDB connection string.
-2. Create `Backend/.env` locally with `MONGODB_URI`, `PORT`, `NODE_ENV`, and a private, random `JWT_SECRET`. For Google sign-in, also configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, and `FRONTEND_URL`. For the AI shopping advisor, configure `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`). Never commit `.env` or expose provider credentials to the frontend.
-3. From `Backend`, run `npm install`, `npm run seed` (once), and `npm start`.
-4. From `Frontend`, run `npm install` and `npm run dev`. Vite serves the UI at `http://localhost:5173` and proxies `/users`, `/owners`, `/products`, `/orders`, and `/assistant` to the backend on port `3000`.
-5. Open `/owner` and create the first admin for local development. The bootstrap endpoint is disabled when `NODE_ENV=production`.
+## Quick start
 
-The seed command inserts the sample catalog only when a product with the same name does not already exist. It does not overwrite existing catalog edits.
+1. Copy `.env.example` to `.env` and fill in `MONGODB_URI` and a private `JWT_SECRET` (32+ random characters).
+2. Install and seed:
+   ```powershell
+   npm install
+   npm run seed
+   ```
+3. Create an owner account:
+   ```powershell
+   npm run create-owner -- --email=owner@example.com --password="YourStrongPassword" --name="Store Owner"
+   ```
+4. Start the API:
+   ```powershell
+   npm start      # production-style start
+   npm run dev    # auto-restart on file changes
+   ```
 
-## API overview
+The API listens on `http://localhost:3000` by default. Optional integrations (Google OAuth, Gemini advisor, SMTP password reset, Razorpay payments, Cloudinary product image storage, Ollama AI Analytics) are configured through `.env` — see `.env.example` for every variable.
 
-Request validation failures return `400` with an `errors` array. Customer registration/login use `POST /users/register` and `POST /users/login`. Owner login uses `POST /owners/login`; the first local admin is created with `POST /owners/create`. Login issues an HTTP-only cookie, `POST /users/logout` clears it, and `GET`/`PATCH /users/profile` reads and updates customer details, preferences, and addresses.
+### Cloudinary product images
 
-- `GET /products` and `GET /products/:productId` return active catalog products.
-- `POST /assistant/chat` accepts a live product ID, a bounded conversation history, and a message. Gemini credentials remain server-side. Product tools only query active/in-stock catalog items; order lookups are scoped to the signed-in customer. Preference memory requires explicit opt-in and is deleted when turned off.
-- `POST /activity` records authenticated customer activity (`product_view`, `search`, `add_to_cart`, and wishlist events). Each request must include a client-generated `eventId`; repeated IDs for the same customer are idempotent.
-- `PUT`/`DELETE /users/wishlist/:productId` persist a customer's wishlist.
-- `POST /orders` validates current prices and stock, reserves inventory, and records a customer order. `GET /orders` lists that customer's orders. This demo does not collect or process payment information.
-- Owner order updates at `PATCH /owners/orders/:orderId/status` require a tracking number when setting an order to `Shipped`. Owners may also provide a carrier and HTTPS tracking URL; customers see these details only in their own order history.
-- Owner endpoints under `/owners` include `GET /dashboard`, catalog CRUD, `GET /orders`, `PATCH /orders/:orderId/status`, and `GET /customers`.
-- `PATCH /products/:productId/stock` changes stock for authenticated staff.
+Gallery uploads (PNG/JPEG/GIF/WebP, up to 2 MB) are stored in Cloudinary when all three keys are set in `Backend/.env`:
 
-Cookie authentication is used by the browser; API clients may instead send a bearer token in the `Authorization` header.
+```env
+CLOUDINARY_CLOUD_NAME=<cloud-name>
+CLOUDINARY_API_KEY=<api-key>
+CLOUDINARY_API_SECRET=<api-secret>
+```
 
-The advisor's policy retrieval uses only sourced storefront statements currently present in the codebase. The product-page free-shipping claim conflicts with the checkout implementation; warranty, support contact details, and FAQ content are not verified and must not be inferred.
+Get them from <https://console.cloudinary.com/> → **Dashboard → API Keys**. Images upload to the `fasgifts/products/` folder with a 1200×1200 limit and `quality: auto`, and the product stores the hosted `https://` URL plus the Cloudinary public id (used to delete the old asset when the image is replaced or the product is removed).
+
+- Without these keys, local development keeps uploaded images inline in MongoDB (old behaviour).
+- With `NODE_ENV=production` and missing keys, gallery uploads return `503` so images never bloat MongoDB in production. Set all three keys before deploying.
+
+## Tests
+
+```powershell
+npm test
+```
+
+Runs the Node.js test suite in `test/` (activity, order tracking, advisor, auth, password reset, owner dashboard, analytics validation/RBAC/warm-up/query/insight).
+
+## Route groups
+
+- `/users` — customer auth, Google OAuth, password reset, profile, wishlist
+- `/owners` — staff login, dashboard, product CRUD, orders, customers
+- `/products` — public catalog reads, staff product/stock writes
+- `/orders` — customer order placement and history
+- `/payments` — Razorpay config, payment order creation, and signature verification
+- `/activity` — idempotent customer activity events
+- `/assistant` — Gemini shopping advisor
+- `/analytics` — owner-only AI Analytics (`ask`, `status`, `suggestions`)
+- `/auth/google` — top-level Google OAuth redirect/callback routes
+
+## Notes
+
+- Never commit `.env` or expose `GEMINI_API_KEY`, Google secrets, Razorpay key secret, Cloudinary API secret, SMTP credentials, or `JWT_SECRET` to the frontend.
+- AI Analytics is restricted to the exact `owner` role; `admin` accounts receive `403`.
+- Checkout collects payment via Razorpay. Add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to enable it. Carrier APIs are not integrated.
+- The advisor answers from the confirmed Store Policies page; it does not invent warranty coverage or support contact details.

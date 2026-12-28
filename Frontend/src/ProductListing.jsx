@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import Icon from "./components/Icon.jsx";
 import formatCurrency from "./currency.js";
+import { getDiscountPercent, getEffectivePrice } from "./pricing.js";
 
 const filterGroups = {
   price: ["Under ₹100", "₹100–₹250", "Over ₹250"],
-  color: ["Sand", "Ivory", "Blush", "Olive", "Terracotta"],
 };
 
 const priceMatches = {
@@ -14,18 +14,21 @@ const priceMatches = {
 };
 
 function ProductTile({ product, isFavorite, onToggleFavorite, onQuickAdd, onOpenProduct }) {
+  const discount = getDiscountPercent(product);
   return (
-    <article className="listing-product-card" onClick={onOpenProduct} style={{ cursor: "pointer" }}>
+    <article className="listing-product-card">
       <div className={`listing-product-image ${product.tile ? `tile-${product.tile}` : ""}`}>
-        {product.image ? (
-          <img alt={product.name} loading="lazy" src={product.image} />
-        ) : (
-          <div className="tile-copy">
-            <span>{product.category}</span>
-            <strong>{product.name}</strong>
-            <i aria-hidden="true" />
-          </div>
-        )}
+        <button aria-label={`View ${product.name}`} className="listing-product-image-open" onClick={onOpenProduct} type="button">
+          {product.image ? (
+            <img alt="" loading="lazy" src={product.image} />
+          ) : (
+            <div className="tile-copy">
+              <span>{product.category}</span>
+              <strong>{product.name}</strong>
+              <i aria-hidden="true">{product.name.trim().charAt(0)}</i>
+            </div>
+          )}
+        </button>
         {product.badge && (
           <span className={`product-badge ${product.badge === "Sale" ? "product-badge--sale" : ""}`}>
             {product.badge}
@@ -52,7 +55,7 @@ function ProductTile({ product, isFavorite, onToggleFavorite, onQuickAdd, onOpen
           }}
           type="button"
         >
-          {product.stock <= 0 ? "Sold out" : "Quick add"} <Icon name="plus" size={15} />
+          {product.stock <= 0 ? "Sold out" : <>Quick add <Icon name="plus" size={15} /></>}
         </button>
       </div>
       <div className="listing-product-meta">
@@ -69,9 +72,12 @@ function ProductTile({ product, isFavorite, onToggleFavorite, onQuickAdd, onOpen
             {product.name}
           </button>
         </div>
-        <span className="listing-price">{formatCurrency(product.price)}</span>
+        <span className="listing-price">
+          {discount > 0 && <del>{formatCurrency(product.price)}</del>}
+          {formatCurrency(getEffectivePrice(product))}
+        </span>
       </div>
-      <p className="listing-rating"><Icon name="star" size={13} /> {product.rating}</p>
+      {discount > 0 && <p className="listing-discount">{discount}% off</p>}
     </article>
   );
 }
@@ -101,6 +107,7 @@ export default function ProductListing({
   onAddToBag,
   onOpenProduct,
   products = [],
+  catalogStatus = "live",
 }) {
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [selectedPrice, setSelectedPrice] = useState("");
@@ -109,7 +116,7 @@ export default function ProductListing({
   const [handFinished, setHandFinished] = useState(false);
   const [sort, setSort] = useState("featured");
   const [view, setView] = useState("grid");
-  const [filtersVisible, setFiltersVisible] = useState(true);
+  const [filtersVisible, setFiltersVisible] = useState(() => window.matchMedia("(min-width: 761px)").matches);
   const [openSections, setOpenSections] = useState({
     category: true,
     price: true,
@@ -118,6 +125,11 @@ export default function ProductListing({
   });
   const categories = useMemo(
     () => [...new Set(products.map((product) => product.category?.trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b)),
+    [products],
+  );
+  const colors = useMemo(
+    () => [...new Set(products.map((product) => product.color?.trim()).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b)),
     [products],
   );
@@ -200,16 +212,17 @@ export default function ProductListing({
       <nav aria-label="Breadcrumb" className="listing-breadcrumb">
         <a href="/">Home</a>
         <Icon name="chevronRight" size={14} />
-        <span aria-current="page">Accessories</span>
+        <span aria-current="page">All gifts</span>
       </nav>
 
       <section className="listing-heading">
         <div>
-          <p className="eyebrow section-eyebrow">The finishing touches</p>
-          <h1>Accessories</h1>
-          <p className="listing-description">The finishing pieces, chosen with intention.</p>
+          <h1>{search.trim() ? `Search results for “${search.trim()}”` : "All gifts"}</h1>
+          <p className="listing-description">Thoughtful pieces for the people and moments that matter.</p>
         </div>
-        <span className="listing-count">{visibleProducts.length} pieces</span>
+        <span aria-live="polite" className="listing-count">
+          {catalogStatus === "loading" ? "Loading gifts…" : `${visibleProducts.length} ${visibleProducts.length === 1 ? "gift" : "gifts"}`}
+        </span>
       </section>
 
       <div className="listing-toolbar">
@@ -281,12 +294,28 @@ export default function ProductListing({
         </div>
       </div>
 
-      <div className={`listing-layout ${filtersVisible ? "" : "listing-layout--wide"}`}>
+      <div className={`listing-layout ${filtersVisible ? "has-filters" : "listing-layout--wide"}`}>
+        {filtersVisible && (
+          <button
+            aria-label="Close filters"
+            className="listing-filter-backdrop"
+            onClick={() => setFiltersVisible(false)}
+            type="button"
+          />
+        )}
         {filtersVisible && (
           <aside aria-label="Product filters" className="listing-sidebar">
             <div className="sidebar-heading">
               <h2>Refine by</h2>
               <button onClick={clearFilters} type="button">Clear all</button>
+              <button
+                aria-label="Close filters"
+                className="filter-drawer-close"
+                onClick={() => setFiltersVisible(false)}
+                type="button"
+              >
+                <Icon name="close" size={18} />
+              </button>
             </div>
 
             <FilterSection name="category" title="Category" open={openSections.category} onToggle={toggleSection}>
@@ -318,7 +347,7 @@ export default function ProductListing({
 
             <FilterSection name="color" title="Color" open={openSections.color} onToggle={toggleSection}>
               <div aria-label="Filter by color" className="color-options">
-                {filterGroups.color.map((item) => (
+                {colors.map((item) => (
                   <button
                     aria-label={`${item}${selectedColors.includes(item) ? ", selected" : ""}`}
                     aria-pressed={selectedColors.includes(item)}
@@ -335,44 +364,42 @@ export default function ProductListing({
               )}
             </FilterSection>
 
-            <FilterSection name="availability" title="Availability" open={openSections.availability} onToggle={toggleSection}>
-              <label className="filter-choice">
-                <input checked={inStock} onChange={(event) => setInStock(event.target.checked)} type="checkbox" />
-                <span>In stock</span>
-              </label>
-              <label className="filter-choice">
-                <input checked={handFinished} onChange={(event) => setHandFinished(event.target.checked)} type="checkbox" />
-                <span>Hand-finished</span>
-              </label>
-            </FilterSection>
+            {catalogStatus === "live" && (
+              <FilterSection name="availability" title="Availability" open={openSections.availability} onToggle={toggleSection}>
+                <label className="filter-choice">
+                  <input checked={inStock} onChange={(event) => setInStock(event.target.checked)} type="checkbox" />
+                  <span>In stock</span>
+                </label>
+                <label className="filter-choice">
+                  <input checked={handFinished} onChange={(event) => setHandFinished(event.target.checked)} type="checkbox" />
+                  <span>Hand-finished</span>
+                </label>
+              </FilterSection>
+            )}
 
-            <div className="filter-empty-preview">
-              <span className="empty-preview-mark">A.</span>
-              <div>
-                <p>{activeFilters.length ? `${activeFilters.length} filters applied` : "A considered edit"}</p>
-                <span>{activeFilters.length ? "Remove a filter above to broaden your selection." : "Choose a filter to refine your selection."}</span>
-              </div>
-            </div>
           </aside>
         )}
 
-        <section aria-label="Accessory products" className="listing-results">
+        <section aria-label="Gift products" className="listing-results">
           <div className="results-toolbar">
-            <div className="active-filter-chips">
-              {activeFilters.length > 0 ? (
-                activeFilters.map((filter) => (
+            {activeFilters.length > 0 ? (
+              <div className="active-filter-chips">
+                {activeFilters.map((filter) => (
                   <button className="filter-chip" key={filter} onClick={() => removeFilter(filter)} type="button">
                     {filter}<Icon name="close" size={12} />
                   </button>
-                ))
-              ) : (
-                <span className="results-hint">A few of our most-loved finishing pieces</span>
-              )}
-            </div>
+                ))}
+                <button className="filter-clear-link" onClick={clearFilters} type="button">Clear all</button>
+              </div>
+            ) : <span className="results-hint">The full collection</span>}
             <span className="showing-count">{visibleProducts.length} of {products.length}</span>
           </div>
 
-          {visibleProducts.length > 0 ? (
+          {catalogStatus === "loading" ? (
+            <div aria-label="Loading gifts" className="listing-product-grid listing-product-grid-skeleton" role="status">
+              {Array.from({ length: 6 }, (_, index) => <div className="listing-product-skeleton" key={index} />)}
+            </div>
+          ) : visibleProducts.length > 0 ? (
             <div className={`listing-product-grid ${view === "compact" ? "is-compact" : ""}`}>
               {visibleProducts.map((product) => (
                 <ProductTile
@@ -387,14 +414,14 @@ export default function ProductListing({
             </div>
           ) : (
             <div className="listing-no-results">
-              <span className="empty-preview-mark">A.</span>
-              <h2>A little too considered.</h2>
-              <p>No pieces match those filters. Try broadening your selection.</p>
+              <span className="empty-results-mark" aria-hidden="true"><Icon name="search" size={20} /></span>
+              <h2>No gifts found</h2>
+              <p>Try another search or broaden your filters.</p>
               <button className="button button-dark" onClick={clearFilters} type="button">Clear filters</button>
             </div>
           )}
 
-          <p className="listing-bottom-note">Showing {visibleProducts.length} considered accessories</p>
+          <p className="listing-bottom-note">Showing {visibleProducts.length} gifts from the collection</p>
         </section>
       </div>
     </main>

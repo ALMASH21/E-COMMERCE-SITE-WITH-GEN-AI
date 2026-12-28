@@ -1,36 +1,87 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;450;500;550;600;650;700&family=Playfair+Display:wght@400;500;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&display=swap");
 
 :root {
-  font-family: "DM Sans", "Helvetica Neue", sans-serif;
-  color: #24221f;
+  font-family: "DM Sans", "Helvetica Neue", Arial, sans-serif;
+  color: #14242a;
   background: #f8f7f4;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
   font-optical-sizing: auto;
   font-weight: 400;
-  --background: #f8f7f4;
-  --foreground: #18181b;
+  font-size: 15px;
+  line-height: 1.5;
+
+  /* FasGifts palette —— ink, paper, evergreen, clay */
+  --ink: #14242a;
+  --ink-2: #24363d;
+  --ink-3: #46575d;
   --paper: #f8f7f4;
-  --ink: #18181b;
-  --primary: #18181b;
+  --paper-deep: #f0eee8;
+  --surface: #ffffff;
+  --surface-warm: #fbfaf8;
+  --evergreen: #2f5d55;
+  --evergreen-deep: #244a43;
+  --evergreen-soft: #e7efec;
+  --sage: #9db8b1;
+  --clay: #b5623c;
+  --clay-deep: #8f4427;
+  --clay-soft: #f6e9e1;
+  --amber-soft: #fbf1e2;
+  --amber-deep: #85561c;
+  --danger: #a23f2c;
+  --danger-soft: #f9eae6;
+  --muted: #68777b;
+  --line: #e4e1da;
+  --line-strong: #cbc7bd;
+  --focus: #2f5d55;
+
+  /* legacy aliases kept so older rules and inline usage resolve to tokens */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --primary: var(--ink);
   --primary-foreground: #ffffff;
-  --muted: #f2efe9;
-  --muted-foreground: #6c6962;
-  --line: #e7e4dd;
-  --border: #e7e4dd;
-  --input: #e2ded5;
-  --ring: #18181b;
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  --secondary: #ece8df;
-  --secondary-foreground: #18181b;
-  --accent: #e5e0d4;
-  --accent-foreground: #18181b;
-  --brand-accent: #aa7f55;
-  --serif: "DM Sans", "Playfair Display", Georgia, serif;
+  --secondary: var(--paper-deep);
+  --secondary-foreground: var(--ink);
+  --accent: var(--evergreen);
+  --accent-foreground: #ffffff;
+  --brand-accent: var(--evergreen);
+  --accent-soft: var(--evergreen-soft);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--evergreen);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --muted-foreground: var(--muted);
+
+  /* shape —— small radii; pills reserved for status and chips */
+  --radius-xs: 4px;
+  --radius-control: 6px;
+  --radius-surface: 8px;
+  --radius-feature: 10px;
+  --radius-pill: 999px;
+
+  /* type */
+  --sans: "DM Sans", "Helvetica Neue", Arial, sans-serif;
+  --serif: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+
+  /* elevation */
+  --shadow-xs: 0 1px 2px rgb(20 36 42 / 5%);
+  --shadow-sm: 0 4px 12px rgb(20 36 42 / 7%);
+  --shadow-md: 0 12px 32px rgb(20 36 42 / 10%);
+  --shadow-lg: 0 24px 60px rgb(20 36 42 / 18%);
+
+  /* motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 420ms;
+
+  /* layout */
+  --page-max: 1320px;
+  --page-pad: 32px;
 }
 
 * {
@@ -40,22 +91,31 @@
 html {
   min-width: 320px;
   scroll-behavior: smooth;
-  scroll-padding-top: 40px;
+  scroll-padding-top: 120px;
+  background: var(--paper);
 }
 
 body {
   min-width: 320px;
   margin: 0;
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+#root {
+  min-height: 100vh;
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
-}
-
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
+  color: inherit;
 }
 
 button {
@@ -67,14 +127,46 @@ a {
   text-decoration: none;
 }
 
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure {
+  margin: 0;
+}
+
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
-  outline: 2px solid #aa7f55;
-  outline-offset: 3px;
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--evergreen);
+  outline-offset: 2px;
 }
 
 ::selection {
-  color: #fff;
-  background: #80674e;
+  color: #ffffff;
+  background: var(--evergreen);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

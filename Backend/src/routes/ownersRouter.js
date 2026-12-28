@@ -11,15 +11,27 @@ const { publicAccount } = authController;
 const validateRequest = require("../middlewares/validateRequest");
 const authValidators = require("../validators/auth.validators");
 const { resolveTrackingNumber } = require("../services/order-tracking.service");
+const { storeProductImage, deleteProductImage } = require("../services/cloudinary.service");
+const authRateLimit = require("../middlewares/authRateLimit");
 
 const router = express.Router();
+
+function validateProductImage(value) {
+    if (value === undefined || value === null || value === "") return true;
+    if (typeof value !== "string") return false;
+    if (/^https:\/\//i.test(value) && value.length <= 3000) return true;
+    if (!/^data:image\/(png|jpeg|gif|webp);base64,/i.test(value)) return false;
+    const encoded = value.slice(value.indexOf(",") + 1);
+    if (encoded.length > 4_000_000) return false;
+    return Buffer.from(encoded, "base64").length <= 3 * 1024 * 1024;
+}
 
 router.get("/", (req, res) => {
     return res.status(200).json({ message: "Owner routes are ready." });
 });
 
 // Staff sign in is separate from customer sign in.
-router.post("/login", authValidators.login, validateRequest, authController.loginOwner);
+router.post("/login", authRateLimit, authValidators.login, validateRequest, authController.loginOwner);
 router.get("/profile", authUser, authorizeRoles("owner", "admin"), (req, res) => {
     return res.status(200).json({ user: publicAccount(req.user) });
 });
@@ -50,7 +62,7 @@ router.post(
     body("sku").optional().isString(),
     body("discount").optional().isFloat({ min: 0, max: 100 }).toFloat(),
     body("status").optional().isIn(["Active", "Draft", "Archived"]),
-    body("image").optional().isString().isLength({ max: 3000000 }).withMessage("Image must be 3 MB or smaller."),
+    body("image").optional().custom(validateProductImage).withMessage("Image must be HTTPS or a PNG/JPEG/GIF/WebP data URL no larger than 3 MB."),
     body("color").optional().isString().trim().isLength({ max: 80 }),
     body("description").optional().isString().trim().isLength({ max: 2000 }),
     body("features").optional().isArray({ max: 20 }),
@@ -61,7 +73,14 @@ router.post(
     validateRequest,
     async (req, res, next) => {
         try {
-            const product = await productModel.create({ ...req.body, createdBy: req.user._id });
+            const payload = { ...req.body, createdBy: req.user._id };
+            delete payload.imagePublicId;
+            if (req.body.image !== undefined) {
+                const storedImage = await storeProductImage(req.body.image);
+                payload.image = storedImage.url;
+                payload.imagePublicId = storedImage.publicId;
+            }
+            const product = await productModel.create(payload);
             return res.status(201).json({ product });
         } catch (error) {
             if (error.name === "ValidationError") return res.status(400).json({ message: error.message });
@@ -81,7 +100,7 @@ router.patch(
     body("reorderPoint").optional().isInt({ min: 0 }).toInt(),
     body("discount").optional().isFloat({ min: 0, max: 100 }).toFloat(),
     body("status").optional().isIn(["Active", "Draft", "Archived"]),
-    body("image").optional().isString().isLength({ max: 3000000 }).withMessage("Image must be 3 MB or smaller."),
+    body("image").optional().custom(validateProductImage).withMessage("Image must be HTTPS or a PNG/JPEG/GIF/WebP data URL no larger than 3 MB."),
     body("sku").optional().isString(),
     body("color").optional().isString().trim().isLength({ max: 80 }),
     body("description").optional().isString().trim().isLength({ max: 2000 }),
@@ -94,15 +113,30 @@ router.patch(
     async (req, res, next) => {
         try {
             const allowedFields = ["name", "category", "price", "stock", "reorderPoint", "discount", "status", "image", "sku", "color", "description", "features", "specifications", "careInstructions"];
+            const existing = await productModel.findById(req.params.productId);
+            if (!existing) return res.status(404).json({ message: "Product not found." });
             const updates = Object.fromEntries(
                 Object.entries(req.body).filter(([key]) => allowedFields.includes(key))
             );
+            // Unchanged image: keep the existing stored URL and Cloudinary public id.
+            if (updates.image !== undefined && updates.image === existing.image) {
+                delete updates.image;
+            }
+            if (updates.image !== undefined) {
+                const storedImage = await storeProductImage(updates.image);
+                updates.image = storedImage.url;
+                updates.imagePublicId = storedImage.publicId;
+            }
             const product = await productModel.findByIdAndUpdate(
                 req.params.productId,
                 { $set: updates },
                 { new: true, runValidators: true }
             );
             if (!product) return res.status(404).json({ message: "Product not found." });
+            const previousPublicId = existing.imagePublicId || null;
+            if (previousPublicId && previousPublicId !== product.imagePublicId) {
+                await deleteProductImage(previousPublicId);
+            }
             return res.status(200).json({ product });
         } catch (error) {
             if (error.name === "ValidationError" || error.name === "CastError") {
@@ -122,6 +156,9 @@ router.delete(
         try {
             const product = await productModel.findByIdAndDelete(req.params.productId);
             if (!product) return res.status(404).json({ message: "Product not found." });
+            if (product.imagePublicId) {
+                await deleteProductImage(product.imagePublicId);
+            }
             return res.status(200).json({ message: "Product deleted successfully." });
         } catch (error) {
             return next(error);
@@ -304,42 +341,5 @@ router.get("/dashboard", authUser, authorizeRoles("owner", "admin"), async (req,
         return next(error);
     }
 });
-
-// Development-only bootstrap creates the first admin; provision staff accounts securely in production.
-if (process.env.NODE_ENV !== "production") {
-    router.post(
-        "/create",
-        authValidators.createAdmin,
-        validateRequest,
-        async (req, res, next) => {
-            try {
-                const { fullname, email } = req.body;
-                const password = req.body.password;
-                if (await ownerModel.exists({})) {
-                    return res.status(409).json({ message: "The development admin has already been created." });
-                }
-                if (await userModel.exists({ email })) {
-                    return res.status(409).json({ message: "An account with this email already exists." });
-                }
-
-                const owner = await ownerModel.create({
-                    fullname,
-                    email,
-                    password: await bcrypt.hash(password, 12),
-                    role: "admin",
-                });
-                return res.status(201).json({ user: publicAccount(owner) });
-            } catch (error) {
-                if (error.code === 11000) {
-                    return res.status(409).json({ message: "An account with this email already exists." });
-                }
-                if (error.name === "ValidationError") {
-                    return res.status(400).json({ message: error.message });
-                }
-                return next(error);
-            }
-        }
-    );
-}
 
 module.exports = router;

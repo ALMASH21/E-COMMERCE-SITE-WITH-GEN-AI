@@ -153,11 +153,11 @@ export default function ProductAdvisor({ product = null, products = [], navigate
   }
 
   return (
-    <aside aria-label={product ? `Ask AI about ${product.name}` : "AUREL shopping assistant"} className="product-advisor">
+    <aside aria-label={product ? `Ask AI about ${product.name}` : "FasGifts shopping assistant"} className="product-advisor">
       <header className="product-advisor-header">
         <div className="product-advisor-title">
           <span aria-hidden="true"><Icon name="sparkles" size={16} /></span>
-          <div><strong>Ask AUREL AI</strong><small>{product ? "Product advisor" : "Shopping assistant"}</small></div>
+          <div><strong>FasGifts Gift Finder</strong><small>{product ? "Product advisor" : "Shopping assistant"}</small></div>
         </div>
         <button aria-label="Close AI advisor" className="product-advisor-close" onClick={onClose} type="button"><Icon name="close" size={17} /></button>
       </header>
@@ -183,7 +183,9 @@ export default function ProductAdvisor({ product = null, products = [], navigate
             <div className="product-advisor-suggestions">
               {(product
                 ? ["What are its listed specifications?", "Find an in-stock alternative", "What should I know before buying?"]
-                : ["Find a gift under ₹2,000", "What products are good for a new home?", "Show me popular accessories"]
+                : user?.role === "customer"
+                  ? ["Where is my latest order?", "How do I update my account details?", "How can I reset my password?"]
+                  : ["Find a gift under ₹2,000", "What products are good for a new home?", "Show me popular accessories"]
               ).map((suggestion) => (
                 <button key={suggestion} onClick={() => sendQuestion(suggestion)} type="button">{suggestion}</button>
               ))}

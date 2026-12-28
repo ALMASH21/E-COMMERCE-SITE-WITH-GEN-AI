@@ -2,19 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Icon from "./components/Icon.jsx";
 import ProductAdvisor from "./components/ProductAdvisor.jsx";
-import listingProducts from "./data/listingProducts.js";
 import { clearAuthError, loginAccount, loginOwnerAccount, registerAccount, setAuthError, updateAuthenticatedUser } from "./store/authSlice.js";
 import AnalyticsPage, { AnalyticsDenied } from "./components/AnalyticsPage.jsx";
 import { setPromotion } from "./store/promotionSlice.js";
 import "./ScreenPages.css";
 import { apiRequest } from "./api.js";
+import { getCartQuantityLimit } from "./store/cartSlice.js";
+import { payForOrder } from "./razorpay.js";
 import formatCurrency from "./currency.js";
+import { getDiscountPercent, getEffectivePrice } from "./pricing.js";
 
-const toteImage = listingProducts[0]?.image || "";
-const serumImage = listingProducts[1]?.image || "";
-const vesselImage = listingProducts[2]?.image || "";
 const editorialImage =
-  "https://images.unsplash.com/photo-1713425887916-111e58eba679?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3ODc2NDd8MHwxfHNlYXJjaHwxfHxsdXh1cnklMjBuZXV0cmFsJTIwZmFzaGlvbiUyMGVkaXRvcmlhbCUyMHdvbWFuJTIwbGVhdGhlciUyMGhhbmRiYWclMjBzdHVkaW98ZW58MXwwfHx8MTc5MzczOTA1NXww&ixlib=rb-4.1.0&q=80&w=1080";
+  "https://images.unsplash.com/photo-1512909006721-3d6018887383?auto=format&fit=crop&w=1400&q=80";
 
 function mapOwnerProduct(product) {
   const rawStatus = product.status || "Active";
@@ -61,12 +60,12 @@ function PageTitle({ eyebrow, title, description, action }) {
   );
 }
 
-function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalogProduct, products = [] }) {
+function ProductDetails({ addToBag, buyNow, toggleFavorite, favorites, navigate, catalogProduct, products = [], catalogStatus = "live" }) {
   const color = catalogProduct?.color || "";
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
-  const [activeThumb, setActiveThumb] = useState(0);
   const [advisorOpen, setAdvisorOpen] = useState(false);
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   const product = catalogProduct;
   if (!product) {
@@ -82,6 +81,8 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
     );
   }
   const favorite = favorites.includes(product.id);
+  const discount = getDiscountPercent(product);
+  const stockLimit = getCartQuantityLimit(product);
   const relatedProducts = products
     .filter((item) => item.id !== product.id && item.stock > 0 && item.category === product.category)
     .slice(0, 3);
@@ -90,12 +91,6 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
     addToBag({ ...product, ...(color ? { color } : {}), quantity });
     setAdded(true);
   }
-
-  const thumbClasses = [
-    "thumb-object-left",
-    "thumb-object-right",
-    "thumb-object-top",
-  ];
 
   return (
     <main className="page-shell flowstep-detail-container">
@@ -115,55 +110,47 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
         <div className="flowstep-gallery-col">
           <div className="flowstep-gallery-hero">
             {product.image ? (
-              <img
-                src={product.image}
-                alt={`${product.name} main presentation`}
-                className={`flowstep-hero-img ${thumbClasses[activeThumb] || ""}`}
-              />
+              <button
+                aria-label={`Enlarge image of ${product.name}`}
+                className="flowstep-gallery-zoom-button"
+                onClick={() => setZoomOpen(true)}
+                type="button"
+              >
+                <img src={product.image} alt={product.name} className="flowstep-hero-img" />
+                <span>View image</span>
+              </button>
             ) : (
-              <div className="flowstep-hero-placeholder">
-                <Icon name="watch" size={96} />
+              <div className="flowstep-hero-placeholder" role="img" aria-label={`No image available for ${product.name}`}>
+                <Icon name="package" size={72} />
+                <span>Product image unavailable</span>
               </div>
             )}
-          </div>
-          <div className="flowstep-gallery-thumbs">
-            {[0, 1, 2].map((idx) => (
-              <button
-                key={idx}
-                type="button"
-                className={`flowstep-thumb-btn ${activeThumb === idx ? "is-active" : ""}`}
-                onClick={() => setActiveThumb(idx)}
-                aria-label={`View ${product.name} perspective ${idx + 1}`}
-              >
-                {product.image ? (
-                  <img
-                    src={product.image}
-                    alt={`${product.name} perspective ${idx + 1}`}
-                    className={`flowstep-thumb-img ${thumbClasses[idx]}`}
-                  />
-                ) : (
-                  <Icon name="watch" size={32} />
-                )}
-              </button>
-            ))}
           </div>
         </div>
 
         <section aria-labelledby="product-title" className="flowstep-info-col">
           <p className="flowstep-eyebrow">
-            AUREL / {(product.category || "ACCESSORIES").toUpperCase()}
+            {product.category || "Gifts"}
           </p>
           <h1 id="product-title" className="flowstep-product-title">
             {product.name}
           </h1>
 
           <div className="flowstep-price-row">
-            <span className="flowstep-price-val">{formatCurrency(product.price)}</span>
+            <span className="flowstep-price-val">{formatCurrency(getEffectivePrice(product))}</span>
+            {discount > 0 && (
+              <>
+                <del className="flowstep-original-price">{formatCurrency(product.price)}</del>
+                <span className="flowstep-discount">{discount}% off</span>
+              </>
+            )}
           </div>
 
-          <p className="flowstep-stock-status">
+          <p className={`flowstep-stock-status ${catalogStatus !== "live" ? "is-unverified" : ""}`}>
             <span className={`flowstep-stock-dot ${product.stock <= 0 ? "is-out" : ""}`} />
-            {product.stock <= 0 ? "Currently out of stock" : "In stock"}
+            {catalogStatus === "live"
+              ? product.stock <= 0 ? "Currently out of stock" : "In stock"
+              : "Availability unverified in preview"}
           </p>
 
           <p className="flowstep-description">
@@ -187,6 +174,7 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
               <button
                 type="button"
                 aria-label="Increase quantity"
+                disabled={quantity >= stockLimit}
                 onClick={() => setQuantity((q) => q + 1)}
               >
                 <Icon name="plus" size={14} />
@@ -198,10 +186,18 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
             <button
               type="button"
               className="flowstep-btn-add"
-              disabled={product.stock <= 0}
+              disabled={catalogStatus !== "live" || product.stock <= 0}
               onClick={addProduct}
             >
               {added ? "Added to bag" : "Add to bag"}
+            </button>
+            <button
+              type="button"
+              className="flowstep-btn-buy-now"
+              disabled={catalogStatus !== "live" || product.stock <= 0}
+              onClick={() => buyNow({ ...product, ...(color ? { color } : {}), quantity })}
+            >
+              Buy now
             </button>
             <button
               type="button"
@@ -233,10 +229,31 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
 
           <p className="flowstep-shipping-perk">
             <Icon name="truck" size={18} />
-            Product page lists complimentary shipping over {formatCurrency(150)}
+            Complimentary standard shipping on every order
           </p>
         </section>
       </div>
+
+      {zoomOpen && product.image && (
+        <div
+          aria-label={`${product.name} product image`}
+          aria-modal="true"
+          className="product-image-zoom"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setZoomOpen(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setZoomOpen(false);
+          }}
+          role="dialog"
+          tabIndex={-1}
+        >
+          <button aria-label="Close enlarged image" autoFocus onClick={() => setZoomOpen(false)} type="button">
+            <Icon name="close" size={20} />
+          </button>
+          <img src={product.image} alt={product.name} />
+        </div>
+      )}
 
       <section aria-label="Product information" className="flowstep-info-grid">
         <div className="flowstep-info-card">
@@ -248,7 +265,7 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
         <div className="flowstep-info-card">
           <h2>Shipping & returns</h2>
           <p>
-            The product page states complimentary shipping over {formatCurrency(150)} and “Returns accepted within 30 days of delivery.” Checkout currently shows different shipping charges; ask the advisor for the sourced details. Return conditions are not provided.
+            Standard shipping is free on every order; express shipping is {formatCurrency(18)}. Return requests are accepted within 30 days for unused items in original packaging. <a className="store-policy-inline-link" href="/policies" onClick={(event) => { event.preventDefault(); navigate("policies"); }}>Read the full store policy.</a>
           </p>
         </div>
         <div className="flowstep-info-card">
@@ -272,7 +289,7 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
               <h3 className="flowstep-rec-name">
                 <button onClick={() => navigate("product", item.id)} type="button">{item.name}</button>
               </h3>
-              <p className="flowstep-rec-price">{formatCurrency(item.price)}</p>
+              <p className="flowstep-rec-price">{formatCurrency(getEffectivePrice(item))}</p>
             </article>
           ))}
           {!relatedProducts.length && <p>No other in-stock catalog products are available to show.</p>}
@@ -284,26 +301,27 @@ function ProductDetails({ addToBag, toggleFavorite, favorites, navigate, catalog
   );
 }
 
-function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate }) {
+function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate, catalogStatus }) {
   const dispatch = useDispatch();
   const promotion = useSelector((state) => state.promotion);
   const [promo, setPromo] = useState("");
   const [promoMessage, setPromoMessage] = useState("");
-  const subtotal = bag.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const discount = promotion === "AUREL10" ? subtotal * 0.1 : 0;
+  const subtotal = bag.reduce((sum, item) => sum + getEffectivePrice(item) * item.quantity, 0);
+  const discount = promotion === "FASGIFTS10" ? subtotal * 0.1 : 0;
   const tax = (subtotal - discount) * 0.08;
   const total = subtotal - discount + tax;
   const itemCount = bag.reduce((sum, item) => sum + item.quantity, 0);
   const isEmpty = bag.length === 0;
+  const hasUnavailableItems = bag.some((item) => item.unavailable || item.quantity > getCartQuantityLimit(item));
 
   function applyPromo(event) {
     event.preventDefault();
-    if (promo.trim().toUpperCase() === "AUREL10") {
-      dispatch(setPromotion("AUREL10"));
-      setPromoMessage("AUREL10 applied — 10% discount added.");
+    if (promo.trim().toUpperCase() === "FASGIFTS10") {
+      dispatch(setPromotion("FASGIFTS10"));
+      setPromoMessage("FASGIFTS10 applied — 10% discount added.");
     } else {
       dispatch(setPromotion(null));
-      setPromoMessage("Code not recognized. Try AUREL10 for 10% off.");
+      setPromoMessage("Code not recognized. Try FASGIFTS10 for 10% off.");
     }
   }
 
@@ -354,16 +372,17 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate }) {
                 <div className="flowstep-cart-items-list">
                   {bag.map((item) => (
                     <div className="flowstep-cart-item" key={item.id}>
-                      <img
-                        src={item.image || toteImage}
-                        alt={item.name}
-                        className="flowstep-cart-thumb"
-                      />
+                      <div className="flowstep-cart-thumb">
+                        {item.image ? <img src={item.image} alt={item.name} /> : <Icon name="package" size={26} />}
+                      </div>
                       <div className="flowstep-cart-item-info">
                         <div className="flowstep-cart-item-top">
                           <div>
                             <h2 className="flowstep-cart-item-name">{item.name}</h2>
-                            <p className="flowstep-cart-item-price">{formatCurrency(item.price)}</p>
+                            <p className="flowstep-cart-item-price">
+                              {item.discount > 0 && <del>{formatCurrency(item.price)}</del>}
+                              {formatCurrency(getEffectivePrice(item))}
+                            </p>
                           </div>
                           <button
                             type="button"
@@ -388,6 +407,7 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate }) {
                             <button
                               type="button"
                               aria-label="Increase quantity"
+                              disabled={Number.isInteger(item.stock) && item.quantity >= item.stock}
                               onClick={() => changeQuantity(item.id, 1)}
                             >
                               <Icon name="plus" size={14} />
@@ -416,7 +436,7 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate }) {
 
                 <div className="flowstep-free-delivery-row">
                   <Icon name="truck" size={16} />
-                  <span>Free delivery unlocked</span>
+                  <span>Standard delivery is free</span>
                 </div>
               </div>
             </div>
@@ -450,20 +470,18 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate }) {
 
               <button
                 type="button"
-                disabled={isEmpty}
+                disabled={isEmpty || hasUnavailableItems || catalogStatus !== "live"}
                 className="flowstep-btn-primary flowstep-checkout-btn"
                 onClick={() => navigate("checkout")}
               >
-                Proceed to checkout
+                {hasUnavailableItems ? "Update your bag" : catalogStatus === "live" ? "Proceed to checkout" : catalogStatus === "loading" ? "Checking products…" : "Live catalog unavailable"}
               </button>
+              {hasUnavailableItems && <p className="checkout-catalog-notice" role="status">One or more items are unavailable or exceed current stock. Update quantities or remove them before checkout.</p>}
+              {catalogStatus === "loading" && <p className="checkout-catalog-notice" role="status">Checking live product availability before checkout.</p>}
+              {catalogStatus === "preview" && <p className="checkout-catalog-notice" role="status">Checkout is unavailable while sample products are shown. Reconnect to the live catalog and try again.</p>}
 
               <div className="flowstep-payment-methods">
-                <p className="payment-methods-title">Payment methods</p>
-                <div className="payment-badges-row">
-                  <span>VISA</span>
-                  <span>Mastercard</span>
-                  <span>Apple Pay</span>
-                </div>
+                <p className="payment-methods-title">Secure checkout powered by Razorpay · UPI, cards &amp; netbanking</p>
               </div>
             </div>
           </div>
@@ -471,12 +489,12 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate }) {
           <div className="flowstep-trust-strip">
             <div className="trust-item">
               <Icon name="shieldCheck" size={20} />
-              <span>Secure checkout</span>
+              <span>Checkout summary shown before placing your order</span>
             </div>
             <div className="trust-divider" aria-hidden="true" />
             <div className="trust-item">
               <Icon name="rotateCcw" size={20} />
-              <span>Easy 30-day returns</span>
+              <span>30-day returns on eligible items</span>
             </div>
           </div>
         </>
@@ -485,18 +503,67 @@ function ShoppingCart({ bag, changeQuantity, removeFromBag, navigate }) {
   );
 }
 
-function Checkout({ bag, navigate, onOrderPlaced }) {
+function CheckoutProgress({ currentStep }) {
+  const steps = ["Address", "Payment", "Confirmation"];
+  return steps.map((label, index) => (
+    <div
+      aria-current={index === currentStep ? "step" : undefined}
+      className={`checkout-step${index === currentStep ? " is-current" : ""}${index < currentStep ? " is-complete" : ""}`}
+      key={label}
+    >
+      <span>{index + 1}</span>{label}
+    </div>
+  ));
+}
+
+function Checkout({ bag, checkoutItems, catalogStatus, navigate, onOrderPlaced }) {
   const promotion = useSelector((state) => state.promotion);
   const { user } = useSelector((state) => state.auth);
+  const orderItems = checkoutItems || bag;
+  const hasUnavailableItems = orderItems.some((item) => item.unavailable || item.quantity > getCartQuantityLimit(item));
+  const savedAddress = user?.addresses?.find((item) => item.isDefault) || user?.addresses?.[0];
   const [delivery, setDelivery] = useState("standard");
   const [notice, setNotice] = useState("");
   const [placingOrder, setPlacingOrder] = useState(false);
+  const [paymentReady, setPaymentReady] = useState(null);
+  const [pendingOrder, setPendingOrder] = useState(null);
   const [orderConfirmation, setOrderConfirmation] = useState(null);
-  const subtotal = bag.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const discount = promotion === "AUREL10" ? subtotal * 0.1 : 0;
+  const subtotal = orderItems.reduce((sum, item) => sum + getEffectivePrice(item) * item.quantity, 0);
+  const discount = promotion === "FASGIFTS10" ? subtotal * 0.1 : 0;
   const shipping = delivery === "express" ? 18 : 0;
   const tax = (subtotal - discount) * 0.08;
   const total = subtotal - discount + shipping + tax;
+  const payableTotal = pendingOrder ? pendingOrder.total : total;
+  const summaryItems = pendingOrder
+    ? pendingOrder.items.map((item) => ({
+        id: item.product,
+        name: item.name,
+        image: item.image,
+        quantity: item.quantity,
+        lineTotal: item.lineTotal,
+      }))
+    : orderItems.map((item) => ({
+        ...item,
+        lineTotal: getEffectivePrice(item) * item.quantity,
+      }));
+  const summarySubtotal = pendingOrder?.subtotal ?? subtotal;
+  const summaryDiscount = pendingOrder?.discount ?? discount;
+  const summaryShipping = pendingOrder?.shipping ?? shipping;
+  const summaryTax = pendingOrder?.tax ?? tax;
+
+  useEffect(() => {
+    let active = true;
+    apiRequest("/payments/razorpay/config")
+      .then((config) => {
+        if (active) setPaymentReady(Boolean(config.enabled));
+      })
+      .catch(() => {
+        if (active) setPaymentReady(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function submitCheckout(event) {
     event.preventDefault();
@@ -504,33 +571,49 @@ function Checkout({ bag, navigate, onOrderPlaced }) {
       setNotice("Sign in to a customer account before placing an order.");
       return;
     }
+    if (paymentReady !== true) {
+      setNotice("Online payments are not configured yet. Add your Razorpay keys on the backend to enable checkout.");
+      return;
+    }
 
-    const formData = new FormData(event.currentTarget);
-    const firstName = String(formData.get("firstName") || "").trim();
-    const lastName = String(formData.get("lastName") || "").trim();
     setPlacingOrder(true);
     setNotice("");
+    let order = pendingOrder;
     try {
-      const { order } = await apiRequest("/orders", {
-        method: "POST",
-        body: JSON.stringify({
-          items: bag.map((item) => ({ productId: item.id, quantity: item.quantity })),
-          shippingAddress: {
-            fullname: `${firstName} ${lastName}`.trim(),
-            email: formData.get("email"),
-            street: formData.get("street"),
-            city: formData.get("city"),
-            country: formData.get("country"),
-            postalCode: formData.get("postalCode"),
-          },
-          shippingMethod: delivery,
-          promotionCode: promotion || undefined,
-        }),
-      });
-      setOrderConfirmation(order);
-      onOrderPlaced?.();
+      if (!order) {
+        const formData = new FormData(event.currentTarget);
+        const firstName = String(formData.get("firstName") || "").trim();
+        const lastName = String(formData.get("lastName") || "").trim();
+        const result = await apiRequest("/orders", {
+          method: "POST",
+          body: JSON.stringify({
+            items: orderItems.map((item) => ({ productId: item.id, quantity: item.quantity })),
+            shippingAddress: {
+              fullname: `${firstName} ${lastName}`.trim(),
+              email: formData.get("email"),
+              street: formData.get("street"),
+              city: formData.get("city"),
+              country: formData.get("country"),
+              postalCode: formData.get("postalCode"),
+            },
+            shippingMethod: delivery,
+            promotionCode: promotion || undefined,
+          }),
+        });
+        order = result.order;
+        setPendingOrder(order);
+      }
+
+      const paidOrder = await payForOrder(order, user);
+      setOrderConfirmation(paidOrder);
+      setPendingOrder(null);
+      onOrderPlaced?.(Boolean(checkoutItems));
     } catch (error) {
-      setNotice(error.message);
+      if (error.cancelled) {
+        setNotice(`Payment was not completed. Order ${order?.orderNumber || ""} is saved as awaiting payment — choose “Pay securely” to try again.`.replace("  ", " "));
+      } else {
+        setNotice(error.message);
+      }
     } finally {
       setPlacingOrder(false);
     }
@@ -539,13 +622,17 @@ function Checkout({ bag, navigate, onOrderPlaced }) {
   if (orderConfirmation) {
     return (
       <div className="checkout-page">
-        <header className="checkout-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>AUREL</a></header>
+        <header className="checkout-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>FasGifts</a></header>
         <main className="checkout-shell">
           <section className="cart-empty">
-            <span className="empty-preview-mark">A.</span>
-            <p className="eyebrow section-eyebrow">ORDER CONFIRMED</p>
+            <nav aria-label="Checkout progress" className="checkout-progress">
+              <CheckoutProgress currentStep={2} />
+            </nav>
+            <p className="eyebrow">Order confirmed</p>
             <h1>Thank you for your order.</h1>
-            <p>Order {orderConfirmation.orderNumber} has been placed. Payment is not collected by this demo.</p>
+            <p>
+              Order {orderConfirmation.orderNumber} has been placed. Payment of {formatCurrency(orderConfirmation.total)} was received securely via Razorpay.
+            </p>
             <Button className="screen-button-dark" onClick={() => navigate("profile")}>View your account <Icon name="arrow" size={15} /></Button>
           </section>
         </main>
@@ -553,13 +640,13 @@ function Checkout({ bag, navigate, onOrderPlaced }) {
     );
   }
 
-  if (!bag.length) {
+  if (!orderItems.length) {
     return (
       <div className="checkout-page">
-        <header className="checkout-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>AUREL</a><button onClick={() => navigate("cart")} type="button"><Icon name="chevronRight" size={14} /> Back to bag</button></header>
+        <header className="checkout-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>FasGifts</a><button onClick={() => navigate("cart")} type="button"><Icon name="chevronRight" size={14} /> Back to bag</button></header>
         <main className="checkout-shell">
           <section className="cart-empty">
-            <span className="empty-preview-mark">A.</span>
+            <p className="eyebrow">Your bag is empty</p>
             <h1>Your bag is waiting.</h1>
             <p>Add something thoughtful before checking out.</p>
             <Button className="screen-button-dark" onClick={() => navigate("accessories")}>Continue shopping <Icon name="arrow" size={15} /></Button>
@@ -569,50 +656,89 @@ function Checkout({ bag, navigate, onOrderPlaced }) {
     );
   }
 
+  if (hasUnavailableItems) {
+    return (
+      <div className="checkout-page">
+        <header className="checkout-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>FasGifts</a><button onClick={() => navigate("cart")} type="button"><Icon name="chevronRight" size={14} /> Back to bag</button></header>
+        <main className="checkout-shell">
+          <section className="cart-empty">
+            <p className="eyebrow">Bag needs an update</p>
+            <h1>Some items are no longer available.</h1>
+            <p>Review current stock and quantities in your bag before placing this order.</p>
+            <Button className="screen-button-dark" onClick={() => navigate("cart")}>Review your bag <Icon name="arrow" size={15} /></Button>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (catalogStatus === "preview") {
+    return (
+      <div className="checkout-page">
+        <header className="checkout-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>FasGifts</a><button onClick={() => navigate("cart")} type="button"><Icon name="chevronRight" size={14} /> Back to bag</button></header>
+        <main className="checkout-shell">
+          <section className="cart-empty">
+            <p className="eyebrow">Live catalog unavailable</p>
+            <h1>We can’t verify your order yet.</h1>
+            <p>Reconnect to the live catalog before continuing. Sample products cannot be purchased.</p>
+            <Button className="screen-button-dark" onClick={() => navigate("cart")}>Return to your bag <Icon name="arrow" size={15} /></Button>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="checkout-page">
-      <header className="checkout-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>AUREL</a><button onClick={() => navigate("cart")} type="button"><Icon name="chevronRight" size={14} /> Back to bag</button></header>
+      <header className="checkout-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>FasGifts</a><button onClick={() => navigate("cart")} type="button"><Icon name="chevronRight" size={14} /> Back to bag</button></header>
       <main className="checkout-shell">
         <div className="checkout-main">
           <nav aria-label="Checkout progress" className="checkout-progress">
-            {[["1", "Delivery"], ["2", "Payment"], ["3", "Review"]].map(([number, label], index) => (
-              <div aria-current={index === 0 ? "step" : undefined} className={`checkout-step ${index === 0 ? "is-current" : ""}`} key={label}>
-                <span>{number}</span>{label}
-              </div>
-            ))}
+            <CheckoutProgress currentStep={pendingOrder ? 1 : 0} />
           </nav>
+          {user?.role !== "customer" && (
+            <div className="checkout-auth-note" role="status">
+              <p>Checkout currently requires a customer account. Your bag will be here after you sign in.</p>
+              <button className="text-link" onClick={() => navigate("account")} type="button">Sign in or create an account</button>
+            </div>
+          )}
           <form className="checkout-form" onSubmit={submitCheckout}>
             <section className="checkout-section">
-              <div className="checkout-section-heading"><div><p className="eyebrow section-eyebrow">01 / YOUR DETAILS</p><h2>Contact</h2></div><a href="/account" onClick={(event) => { event.preventDefault(); navigate("account"); }}>Sign in</a></div>
-              <label className="form-field"><span>Email</span><input autoComplete="email" defaultValue={user?.email || ""} name="email" placeholder="you@example.com" required type="email" /></label>
+              <div className="checkout-section-heading"><div><h2>Contact</h2></div>{user?.role === "customer" ? <span className="checkout-signed-in">Signed in as {user.email}</span> : <a href="/account" onClick={(event) => { event.preventDefault(); navigate("account"); }}>Sign in</a>}</div>
+              <label className="form-field"><span>Email</span><input autoComplete="email" defaultValue={user?.email || ""} name="email" placeholder="name@example.com" required type="email" /></label>
               <p className="field-note">Order updates will be sent to this address.</p>
             </section>
             <section className="checkout-section">
-              <div className="checkout-section-heading"><div><p className="eyebrow section-eyebrow">02 / WHERE TO</p><h2>Shipping address</h2></div></div>
+              <div className="checkout-section-heading"><div><h2>Shipping address</h2></div></div>
               <div className="form-grid">
                 <label className="form-field"><span>First name</span><input autoComplete="given-name" defaultValue={user?.fullname?.split(" ")[0] || ""} name="firstName" required /></label>
                 <label className="form-field"><span>Last name</span><input autoComplete="family-name" defaultValue={user?.fullname?.split(" ").slice(1).join(" ") || ""} name="lastName" required /></label>
-                <label className="form-field form-field-wide"><span>Address</span><input autoComplete="street-address" name="street" placeholder="House number and street name" required /></label>
-                <label className="form-field"><span>City</span><input autoComplete="address-level2" name="city" required /></label>
-                <label className="form-field"><span>Country</span><select autoComplete="country-name" defaultValue="United States" name="country"><option>United States</option><option>Canada</option><option>United Kingdom</option></select></label>
-                <label className="form-field"><span>Postal code</span><input autoComplete="postal-code" name="postalCode" placeholder="Enter a valid postal code for delivery" required /></label>
+                <label className="form-field form-field-wide"><span>Address</span><input autoComplete="street-address" defaultValue={savedAddress?.street || ""} name="street" placeholder="House number and street name" required /></label>
+                <label className="form-field"><span>City</span><input autoComplete="address-level2" defaultValue={savedAddress?.city || ""} name="city" required /></label>
+                <label className="form-field"><span>Country/region</span><input autoComplete="country-name" defaultValue={savedAddress?.country || ""} name="country" required /></label>
+                <label className="form-field"><span>Postal code</span><input autoComplete="postal-code" defaultValue={savedAddress?.postalCode || ""} name="postalCode" placeholder="Enter a valid postal code for delivery" required /></label>
               </div>
             </section>
             <section className="checkout-section delivery-section">
-              <div className="checkout-section-heading"><div><p className="eyebrow section-eyebrow">03 / MAKE IT YOURS</p><h2>Delivery method</h2></div></div>
-              <label className={`delivery-choice ${delivery === "standard" ? "is-selected" : ""}`}><input checked={delivery === "standard"} name="delivery" onChange={() => setDelivery("standard")} type="radio" /><span className="delivery-choice-copy"><strong>Standard</strong><small>Free · 3–5 business days</small></span><b>Free</b></label>
-              <label className={`delivery-choice ${delivery === "express" ? "is-selected" : ""}`}><input checked={delivery === "express"} name="delivery" onChange={() => setDelivery("express")} type="radio" /><span className="delivery-choice-copy"><strong>Express</strong><small>{formatCurrency(18)} · 1–2 business days</small></span><b>{formatCurrency(18)}</b></label>
+              <div className="checkout-section-heading"><div><h2>Delivery method</h2></div></div>
+              <label className={`delivery-choice ${delivery === "standard" ? "is-selected" : ""}`}><input checked={delivery === "standard"} disabled={Boolean(pendingOrder)} name="delivery" onChange={() => setDelivery("standard")} type="radio" /><span className="delivery-choice-copy"><strong>Standard</strong><small>Free · 3–5 business days</small></span><b>Free</b></label>
+              <label className={`delivery-choice ${delivery === "express" ? "is-selected" : ""}`}><input checked={delivery === "express"} disabled={Boolean(pendingOrder)} name="delivery" onChange={() => setDelivery("express")} type="radio" /><span className="delivery-choice-copy"><strong>Express</strong><small>{formatCurrency(18)} · 1–2 business days</small></span><b>{formatCurrency(18)}</b></label>
             </section>
-            <Button className="screen-button-dark checkout-continue" disabled={placingOrder} type="submit">{placingOrder ? "Placing order…" : "Place order · no payment"} <Icon name="arrow" size={16} /></Button>
+            {pendingOrder && (
+              <p className="field-note">Order {pendingOrder.orderNumber} is created and awaiting payment. Complete the Razorpay payment to confirm it.</p>
+            )}
+            {paymentReady === false && (
+              <p className="field-note" role="status">Online payments aren&apos;t configured yet. Add your Razorpay keys on the backend to enable checkout.</p>
+            )}
+            <Button className="screen-button-dark checkout-continue" disabled={placingOrder || paymentReady !== true || catalogStatus !== "live" || user?.role !== "customer"} type="submit">{placingOrder ? "Opening secure payment…" : catalogStatus !== "live" ? "Checking live products…" : user?.role !== "customer" ? "Sign in to continue" : paymentReady === null ? "Checking payment…" : paymentReady === false ? "Payments unavailable" : pendingOrder ? `Pay ${formatCurrency(pendingOrder.total)} securely` : `Pay ${formatCurrency(total)} securely`} <Icon name="lock" size={16} /></Button>
           </form>
           {notice && <div className="checkout-notice" role="alert"><Icon name="lock" size={16} /><span>{notice} {user?.role !== "customer" && <button className="text-link" onClick={() => navigate("account")} type="button">Sign in</button>}</span><button aria-label="Dismiss message" onClick={() => setNotice("")} type="button"><Icon name="close" size={15} /></button></div>}
         </div>
         <aside className="checkout-summary">
-          <p className="eyebrow section-eyebrow">AUREL / YOUR SELECTION</p>
           <h2>Order summary</h2>
-          {bag.map((item) => <div className="checkout-product" key={item.id}><div className="checkout-product-image"><img alt="" src={item.image || vesselImage} /><span>{item.quantity}</span></div><div><strong>{item.name}</strong><small>{item.id === "serein-serum" ? "30 ml" : "Natural"}</small></div><b>{formatCurrency(item.price * item.quantity)}</b></div>)}
-          <div className="checkout-summary-lines"><div><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>{discount > 0 && <div><span>AUREL10 discount</span><span>−{formatCurrency(discount)}</span></div>}<div><span>Shipping</span><span>{shipping ? formatCurrency(shipping) : "Free"}</span></div><div><span>Estimated tax</span><span>{formatCurrency(tax)}</span></div><div className="checkout-total"><strong>Total</strong><strong>{formatCurrency(total)}</strong></div></div>
-          <p className="encrypted-note"><Icon name="lock" size={15} /> Demo checkout · no payment details collected</p>
+          {summaryItems.map((item) => <div className="checkout-product" key={item.id}><div className="checkout-product-image">{item.image ? <img alt="" src={item.image} /> : <Icon name="package" size={22} />}<span>{item.quantity}</span></div><div><strong>{item.name}</strong></div><b>{formatCurrency(item.lineTotal)}</b></div>)}
+          <div className="checkout-summary-lines"><div><span>Subtotal</span><span>{formatCurrency(summarySubtotal)}</span></div>{summaryDiscount > 0 && <div><span>FASGIFTS10 discount</span><span>−{formatCurrency(summaryDiscount)}</span></div>}<div><span>Shipping</span><span>{summaryShipping ? formatCurrency(summaryShipping) : "Free"}</span></div><div><span>Estimated tax</span><span>{formatCurrency(summaryTax)}</span></div><div className="checkout-total"><strong>Total</strong><strong>{formatCurrency(payableTotal)}</strong></div></div>
+          <p className="encrypted-note">Secured by Razorpay · UPI, cards, netbanking &amp; wallets</p>
         </aside>
       </main>
     </div>
@@ -623,8 +749,11 @@ function AccountAccess({ navigate }) {
   const dispatch = useDispatch();
   const { status, error } = useSelector((state) => state.auth);
   const [tab, setTab] = useState("sign-in");
+  const [forgotPassword, setForgotPassword] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showAlert, setShowAlert] = useState(true);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetSending, setResetSending] = useState(false);
   const [message, setMessage] = useState(() => {
     const error = new URLSearchParams(window.location.search).get("error");
     if (!error) return "";
@@ -645,7 +774,13 @@ function AccountAccess({ navigate }) {
 
   function handleGoogleLogin() {
     setGoogleLoading(true);
-    const apiBase = (import.meta.env.VITE_API_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+    const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+    if (!apiBase) {
+      setGoogleLoading(false);
+      setShowAlert(true);
+      setMessage("Google sign-in is not configured for this deployment.");
+      return;
+    }
     window.location.href = `${apiBase}/auth/google`;
   }
 
@@ -674,47 +809,222 @@ function AccountAccess({ navigate }) {
     });
   }
 
+  async function submitForgotPassword(event) {
+    event.preventDefault();
+    setResetSending(true);
+    setShowAlert(true);
+    dispatch(clearAuthError());
+    setMessage("");
+    try {
+      const result = await apiRequest("/users/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email: resetEmail }),
+      });
+      setMessage(result.message);
+    } catch (requestError) {
+      setMessage(requestError.message);
+    } finally {
+      setResetSending(false);
+    }
+  }
+
   return (
     <main className="account-access">
       <section className="account-editorial">
-        <img alt="A warm editorial still life" src={editorialImage} />
+        <img alt="A wrapped present ready to make someone's day" src={editorialImage} />
         <div className="account-editorial-wash" />
-        <a className="account-wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>AUREL</a>
-        <div className="account-editorial-copy"><p>WELCOME TO AUREL</p><h1>Make room for<br />the considered.</h1><span>Thoughtful essentials for a life with more intention.</span></div>
-        <span className="account-editorial-index">01 — AUREL / EST. 2024</span>
+        <a className="account-wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>FasGifts</a>
+        <div className="account-editorial-copy"><p>For birthdays, milestones, and just-because</p><h1>Make their<br />day unforgettable.</h1><span>Thoughtful gifts for the people and moments that matter most.</span></div>
+        <span className="account-editorial-index">FasGifts — made for giving</span>
       </section>
       <section className="account-form-side">
         <div className="account-card">
-          <div aria-label="Account options" className="account-tabs" role="group">
+          <a className="account-mobile-brand" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>FasGifts</a>
+          {!forgotPassword && <div aria-label="Account options" className="account-tabs" role="group">
             <button aria-pressed={tab === "sign-in"} onClick={() => { setTab("sign-in"); setMessage(""); setShowAlert(true); dispatch(clearAuthError()); }} type="button">Sign in</button>
             <button aria-pressed={tab === "create-account"} onClick={() => { setTab("create-account"); setMessage(""); setShowAlert(true); dispatch(clearAuthError()); }} type="button">Create account</button>
-          </div>
-          <p className="eyebrow section-eyebrow">{tab === "sign-in" ? "A GOOD THING TO RETURN TO" : "A GOOD PLACE TO BEGIN"}</p>
-          <h2>{tab === "sign-in" ? "Welcome back" : "Create your account"}</h2>
-          <p className="account-intro">{tab === "sign-in" ? "Pick up right where you left off." : "A little more considered, from here on."}</p>
-          <form className="account-form" onSubmit={submitAccount}>
-            {tab === "create-account" && <label className="account-field"><span>Your name</span><input autoComplete="name" name="fullname" placeholder="Maya Patel" required /></label>}
-            {tab === "create-account" && <label className="account-field"><span>Phone number <small>(optional)</small></span><input autoComplete="tel" maxLength={20} minLength={10} name="phoneNo" placeholder="+1 555 123 4567" type="tel" /></label>}
-            <label className="account-field"><span>Email</span><input autoComplete="email" name="email" placeholder="you@example.com" required type="email" /></label>
-            <label className="account-field"><span>Password</span><span className="password-input"><input autoComplete={tab === "sign-in" ? "current-password" : "new-password"} minLength={8} name="password" required type={showPassword ? "text" : "password"} /><button aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((value) => !value)} type="button">{showPassword ? "Hide" : "Show"}</button></span></label>
-            <Button className="screen-button-dark account-submit" disabled={status === "loading" || googleLoading} type="submit">{status === "loading" ? "Please wait…" : tab === "sign-in" ? "Sign in" : "Create account"} <Icon name="arrow" size={15} /></Button>
-          </form>
-          <div className="account-divider"><span />or continue with<span /></div>
-          <Button className="google-button" disabled={googleLoading} onClick={handleGoogleLogin} type="button">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ marginRight: 8, flexShrink: 0 }}>
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-            </svg>
-            {googleLoading ? "Signing in with Google…" : "Continue with Google"}
-          </Button>
-          {tab === "sign-in" && <a className="forgot-link" href="#forgot-password" onClick={(event) => { event.preventDefault(); setMessage("Password reset is not connected in this demo. No email was sent."); }}>Forgot password?</a>}
-          {showAlert && (error || message) && <div className="account-alert" role="status"><span>{error || message}</span><button aria-label="Dismiss alert" onClick={() => { setShowAlert(false); setMessage(""); dispatch(clearAuthError()); }} type="button"><Icon name="close" size={15} /></button></div>}
-          <p className="account-switch">{tab === "sign-in" ? "New to AUREL?" : "Already have an account?"} <button onClick={() => { setTab(tab === "sign-in" ? "create-account" : "sign-in"); setMessage(""); setShowAlert(true); dispatch(clearAuthError()); }} type="button">{tab === "sign-in" ? "Create an account" : "Sign in"}</button></p>
-          <a className="owner-signin" href="/owner" onClick={(event) => { event.preventDefault(); navigate("owner"); }}>Owner workspace preview <Icon name="arrow" size={13} /></a>
+          </div>}
+          {forgotPassword ? (
+            <div className="account-copy-enter">
+              <h2>Reset your password</h2>
+              <p className="account-intro">Enter your email and we&apos;ll send a secure reset link if an account exists.</p>
+              <form className="account-form" onSubmit={submitForgotPassword}>
+                <label className="account-field"><span>Email</span><input autoComplete="email" onChange={(event) => setResetEmail(event.target.value)} placeholder="Enter your email address" required type="email" value={resetEmail} /></label>
+                <Button className="screen-button-dark account-submit" disabled={resetSending} type="submit">{resetSending ? "Sending…" : "Send reset link"} <Icon name="arrow" size={15} /></Button>
+              </form>
+              <a className="forgot-link" href="/account" onClick={(event) => { event.preventDefault(); setForgotPassword(false); setMessage(""); dispatch(clearAuthError()); }}>Back to sign in</a>
+            </div>
+          ) : (
+            <>
+              <div key={tab} className="account-copy-enter">
+                <h2>{tab === "sign-in" ? "Welcome back" : "Create your account"}</h2>
+                <p className="account-intro">{tab === "sign-in" ? "Your saved gifts and orders are waiting." : "Save favorites, track deliveries, and make gifting easier."}</p>
+              </div>
+              <form className="account-form" onSubmit={submitAccount}>
+                {tab === "create-account" && <label className="account-field account-field-enter"><span>Your name</span><input autoComplete="name" name="fullname" placeholder="Enter your full name" required /></label>}
+                {tab === "create-account" && <label className="account-field account-field-enter"><span>Mobile number <small>(optional)</small></span><input autoComplete="tel" maxLength={20} minLength={10} name="phoneNo" placeholder="Enter your mobile number" type="tel" /></label>}
+                <label className="account-field"><span>Email</span><input autoComplete="email" name="email" placeholder="Enter your email address" required type="email" /></label>
+                <label className="account-field"><span>Password</span><span className="password-input"><input autoComplete={tab === "sign-in" ? "current-password" : "new-password"} minLength={8} name="password" required type={showPassword ? "text" : "password"} /><button aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((value) => !value)} type="button">{showPassword ? "Hide" : "Show"}</button></span></label>
+                <Button className="screen-button-dark account-submit" disabled={status === "loading" || googleLoading} type="submit">{status === "loading" ? "Please wait…" : tab === "sign-in" ? "Sign in" : "Create account"} <Icon name="arrow" size={15} /></Button>
+              </form>
+            </>
+          )}
+          {showAlert && (error || message) && <div className={`account-alert${error ? " account-alert-error" : ""}`} role={error ? "alert" : "status"} aria-live={error ? "assertive" : "polite"}><span>{error || message}</span><button aria-label="Dismiss alert" onClick={() => { setShowAlert(false); setMessage(""); dispatch(clearAuthError()); }} type="button"><Icon name="close" size={15} /></button></div>}
+          {!forgotPassword && <>
+            <div className="account-divider"><span />or continue with<span /></div>
+            <Button className="google-button" disabled={googleLoading} onClick={handleGoogleLogin} type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ marginRight: 8, flexShrink: 0 }}>
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+              </svg>
+              {googleLoading ? "Signing in with Google…" : "Continue with Google"}
+            </Button>
+            {tab === "sign-in" && <a className="forgot-link" href="#forgot-password" onClick={(event) => { event.preventDefault(); setForgotPassword(true); setMessage(""); setShowAlert(true); dispatch(clearAuthError()); }}>Forgot password?</a>}
+            <p className="account-switch">{tab === "sign-in" ? "New to FasGifts?" : "Already have an account?"} <button onClick={() => { setTab(tab === "sign-in" ? "create-account" : "sign-in"); setMessage(""); setShowAlert(true); dispatch(clearAuthError()); }} type="button">{tab === "sign-in" ? "Create an account" : "Sign in"}</button></p>
+            <a className="owner-signin" href="/owner" onClick={(event) => { event.preventDefault(); navigate("owner"); }}>Owner workspace preview <Icon name="arrow" size={13} /></a>
+          </>}
         </div>
       </section>
+    </main>
+  );
+}
+
+function PasswordResetAccess({ navigate }) {
+  const token = new URLSearchParams(window.location.search).get("token") || "";
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [completed, setCompleted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(!token ? "This password reset link is invalid or has expired." : "");
+
+  async function submitReset(event) {
+    event.preventDefault();
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest("/users/reset-password", {
+        method: "POST",
+        body: JSON.stringify({ token, password }),
+      });
+      setMessage(result.message);
+      setCompleted(true);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="account-access">
+      <section className="account-form-side">
+        <div className="account-card">
+          <a className="account-mobile-brand" href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>FasGifts</a>
+          <div className="account-copy-enter">
+            <h2>Choose a new password</h2>
+            <p className="account-intro">Use at least 8 characters. This reset link expires after 30 minutes.</p>
+          </div>
+          {!completed && <form className="account-form" onSubmit={submitReset}>
+            <label className="account-field"><span>New password</span><input autoComplete="new-password" minLength={8} onChange={(event) => setPassword(event.target.value)} required type="password" value={password} /></label>
+            <label className="account-field"><span>Confirm new password</span><input autoComplete="new-password" minLength={8} onChange={(event) => setConfirmPassword(event.target.value)} required type="password" value={confirmPassword} /></label>
+            <Button className="screen-button-dark account-submit" disabled={submitting || !token} type="submit">{submitting ? "Updating…" : "Reset password"} <Icon name="arrow" size={15} /></Button>
+          </form>}
+          {(error || message) && <p className={`account-alert${error ? " account-alert-error" : " account-alert-success"}`} role={error ? "alert" : "status"}>{error || message}</p>}
+          <a className="forgot-link" href="/account" onClick={(event) => { event.preventDefault(); navigate("account"); }}>{completed ? "Return to sign in" : "Back to sign in"}</a>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function StorePolicies({ navigate }) {
+  const sections = [
+    {
+      id: "shipping",
+      title: "Shipping",
+      paragraphs: [
+        `Standard shipping is complimentary on every order; there is no minimum spend. Express shipping costs ${formatCurrency(18)}.`,
+        "Estimated delivery is 3–5 business days for standard shipping and 1–2 business days for express shipping. These are estimates, not guaranteed delivery dates.",
+      ],
+    },
+    {
+      id: "returns",
+      title: "Returns",
+      paragraphs: [
+        "Return requests are accepted within 30 days of delivery for items that are unused and in their original packaging.",
+        "Returns need manual review before dispatch. Return instructions and a return address must be arranged with the store first. No official support email or phone number is currently published.",
+      ],
+    },
+    {
+      id: "refunds",
+      title: "Refunds",
+      paragraphs: [
+        "Payments are processed securely by Razorpay. Any refund request is reviewed and handled manually; refunds are not automatic and no refund timeline is promised.",
+      ],
+    },
+    {
+      id: "warranty",
+      title: "Warranty",
+      paragraphs: [
+        "A warranty applies only when its duration and coverage are explicitly stated on that product's listing. Otherwise, no additional store warranty is promised.",
+      ],
+    },
+    {
+      id: "support",
+      title: "Support",
+      paragraphs: [
+        "An official customer-support email address or phone number has not been provided. The AI advisor can offer product and account guidance, but it cannot approve returns, issue refunds, or change account details.",
+      ],
+    },
+  ];
+
+  return (
+    <main className="store-policies-page">
+      <nav aria-label="Breadcrumb" className="flowstep-breadcrumb">
+        <a href="/" onClick={(event) => { event.preventDefault(); navigate("home"); }}>Home</a>
+        <span className="crumb-chevron" aria-hidden="true">&gt;</span>
+        <span className="crumb-current">Store policies</span>
+      </nav>
+      <header className="store-policies-heading">
+        <p className="eyebrow">Customer information</p>
+        <h1>Store policies</h1>
+        <p>Clear information about delivery, returns, refunds, and product warranties.</p>
+      </header>
+      <div className="store-policies-layout">
+        <aside className="store-policies-index">
+          <p>On this page</p>
+          <nav aria-label="Policy sections">
+            {sections.map((section, index) => (
+              <a href={`#${section.id}`} key={section.id}>
+                <span>{String(index + 1).padStart(2, "0")}</span>
+                {section.title}
+              </a>
+            ))}
+          </nav>
+        </aside>
+        <div className="store-policies-content">
+          {sections.map((section, index) => (
+            <section className="store-policy-card" id={section.id} key={section.id}>
+              <span className="policy-number" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+              <div className="policy-body">
+                <h2>{section.title}</h2>
+                {section.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              </div>
+            </section>
+          ))}
+        </div>
+      </div>
+      <button className="store-policies-back" onClick={() => navigate("home")} type="button">
+        <Icon name="chevronLeft" size={15} /> Back to store
+      </button>
     </main>
   );
 }
@@ -732,20 +1042,51 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
     recipient: user?.fullname || "",
     street: "",
     city: "",
-    country: "United States",
+    country: "",
     postalCode: "",
     isDefault: true,
   });
   const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
   const [profileMessage, setProfileMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [payingOrderId, setPayingOrderId] = useState("");
   const displayName = name || user?.fullname || "Customer";
 
   useEffect(() => {
     apiRequest("/orders")
       .then(({ orders: customerOrders }) => setOrders(customerOrders || []))
-      .catch((requestError) => setProfileMessage(requestError.message));
+      .catch((requestError) => setProfileMessage(requestError.message))
+      .finally(() => setOrdersLoading(false));
   }, []);
+
+  async function payPendingOrder(order) {
+    setPayingOrderId(order._id);
+    setProfileMessage("");
+    try {
+      const paidOrder = await payForOrder(order, user);
+      setOrders((current) => current.map((item) => (item._id === paidOrder._id ? paidOrder : item)));
+      setProfileMessage(`Payment of ${formatCurrency(paidOrder.total)} received for ${paidOrder.orderNumber}.`);
+    } catch (error) {
+      if (!error.cancelled) setProfileMessage(error.message);
+    } finally {
+      setPayingOrderId("");
+    }
+  }
+
+  function renderPayNow(order) {
+    if (!["Pending", "Failed"].includes(order.paymentStatus) || order.status === "Cancelled") return null;
+    return (
+      <button
+        className="flowstep-pay-now-btn"
+        disabled={payingOrderId === order._id}
+        onClick={() => payPendingOrder(order)}
+        type="button"
+      >
+        {payingOrderId === order._id ? "Opening Razorpay…" : `Pay ${formatCurrency(order.total)} now`}
+      </button>
+    );
+  }
 
   // Time-based luxury greeting
   const greeting = useMemo(() => {
@@ -799,27 +1140,9 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
     ? new Date(user.createdAt).toLocaleDateString("en-US", { month: "long", year: "numeric" })
     : "Recently joined";
 
-  // Demo fallback orders if database has none yet
-  const displayOrders = orders.length > 0 ? orders : [
-    {
-      _id: "demo-1",
-      orderNumber: "AUR-10482",
-      createdAt: new Date("2024-06-12"),
-      items: [{ quantity: 2 }],
-      total: 341.28,
-      status: "In transit",
-      thumb: toteImage,
-    },
-    {
-      _id: "demo-2",
-      orderNumber: "AUR-10391",
-      createdAt: new Date("2024-05-28"),
-      items: [{ quantity: 1 }],
-      total: 68.0,
-      status: "Delivered",
-      thumb: serumImage,
-    },
-  ];
+  const displayOrders = orders;
+  const hasAddress = [address.street, address.city, address.country, address.postalCode]
+    .some((value) => String(value || "").trim());
 
   return (
     <main className="page-shell flowstep-profile-shell">
@@ -1040,7 +1363,7 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                     <label className="flowstep-toggle-row">
                       <div className="flowstep-toggle-info">
                         <strong>Journal notes</strong>
-                        <span>Receive thoughtful notes from AUREL.</span>
+                        <span>Receive gift ideas and seasonal picks from FasGifts.</span>
                       </div>
                       <input
                         type="checkbox"
@@ -1085,13 +1408,13 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                 </div>
 
                 <div className="flowstep-order-cards-list">
+                  {ordersLoading && <p aria-live="polite">Loading your orders…</p>}
+                  {!ordersLoading && !displayOrders.length && <p>You have not placed an order yet.</p>}
                   {displayOrders.slice(0, 2).map((order) => (
                     <div className="flowstep-order-row-card" key={order._id}>
-                      <img
-                        src={order.thumb || toteImage}
-                        alt="Order thumbnail"
-                        className="flowstep-order-thumb"
-                      />
+                      <div className="flowstep-order-thumb">
+                        {order.items?.[0]?.image ? <img src={order.items[0].image} alt="" /> : <Icon name="package" size={22} />}
+                      </div>
                       <div className="flowstep-order-col-id">
                         <strong>{order.orderNumber}</strong>
                         <span>
@@ -1117,6 +1440,7 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                           <span>{order.status || "In transit"}</span>
                         </span>
                         <OrderTrackingInfo order={order} />
+                        {renderPayNow(order)}
                       </div>
                     </div>
                   ))}
@@ -1160,15 +1484,15 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                 </div>
               </div>
 
-              {displayOrders.length > 0 ? (
+              {ordersLoading ? (
+                <div aria-live="polite" className="flowstep-empty-tab-panel">Loading your orders…</div>
+              ) : displayOrders.length > 0 ? (
                 <div className="flowstep-order-cards-list">
                   {displayOrders.map((order) => (
                     <div className="flowstep-order-row-card" key={order._id}>
-                      <img
-                        src={order.thumb || toteImage}
-                        alt="Order thumbnail"
-                        className="flowstep-order-thumb"
-                      />
+                      <div className="flowstep-order-thumb">
+                        {order.items?.[0]?.image ? <img src={order.items[0].image} alt="" /> : <Icon name="package" size={22} />}
+                      </div>
                       <div className="flowstep-order-col-id">
                         <strong>{order.orderNumber}</strong>
                         <span>
@@ -1194,6 +1518,7 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                           <span>{order.status || "In transit"}</span>
                         </span>
                         <OrderTrackingInfo order={order} />
+                        {renderPayNow(order)}
                       </div>
                     </div>
                   ))}
@@ -1227,7 +1552,7 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                     className="flowstep-btn-secondary"
                     onClick={() => setEditingAddress(true)}
                   >
-                    Edit address
+                    {hasAddress ? "Edit address" : "Add address"}
                   </button>
                 )}
               </div>
@@ -1297,15 +1622,17 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
               ) : (
                 <div className="flowstep-address-display-card">
                   <div className="flowstep-address-badge-row">
-                    <span className="flowstep-default-chip">Default delivery address</span>
+                    {hasAddress && <span className="flowstep-default-chip">Default delivery address</span>}
                   </div>
-                  <h3 className="flowstep-address-recipient">{address.recipient || displayName}</h3>
-                  <p className="flowstep-address-lines">
-                    {address.street ? `${address.street}, ` : "124 Mercer St, Suite 4B, "}
-                    {address.city ? `${address.city}, ` : "New York, NY "}
-                    {address.postalCode || "10012"}
-                  </p>
-                  <p className="flowstep-address-country">{address.country || "United States"}</p>
+                  {hasAddress ? (
+                    <>
+                      <h3 className="flowstep-address-recipient">{address.recipient || displayName}</h3>
+                      <p className="flowstep-address-lines">
+                        {[address.street, address.city, address.postalCode].filter(Boolean).join(", ")}
+                      </p>
+                      {address.country && <p className="flowstep-address-country">{address.country}</p>}
+                    </>
+                  ) : <p>No delivery address saved yet.</p>}
                 </div>
               )}
             </section>
@@ -1331,7 +1658,7 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                           onClick={() => navigate("product", item.id)}
                           style={{ cursor: "pointer" }}
                         >
-                          <img src={item.image || vesselImage} alt={item.name} />
+                          {item.image ? <img src={item.image} alt={item.name} /> : <Icon name="package" size={32} />}
                         </div>
                         <div className="flowstep-wishlist-card-body">
                           <p className="flowstep-wishlist-cat">{item.category}</p>
@@ -1342,7 +1669,7 @@ function CustomerProfile({ navigate, favorites, onLogout, products, toggleFavori
                           >
                             {item.name}
                           </h4>
-                          <span className="flowstep-wishlist-price">{formatCurrency(item.price)}</span>
+                          <span className="flowstep-wishlist-price">{formatCurrency(getEffectivePrice(item))}</span>
                           <div className="flowstep-wishlist-actions-row">
                             <button
                               type="button"
@@ -1442,7 +1769,7 @@ function OwnerShell({ page, navigate, children, user, onLogout }) {
               navigate("owner");
             }}
           >
-            AUREL
+            FasGifts
             <span>Owner workspace</span>
           </a>
           <button
@@ -1539,8 +1866,14 @@ function OwnerShell({ page, navigate, children, user, onLogout }) {
   );
 }
 
-function MetricCard({ label, value, trend, icon, comparisonText = "vs. last month" }) {
-  return <article className="metric-card"><div className="metric-card-top"><span>{label}</span><i><Icon name={icon} size={17} /></i></div><strong>{value}</strong><small><Icon name="trend" size={13} />{trend} <span>{comparisonText}</span></small></article>;
+function MetricCard({ label, value, trend, comparisonText = "vs. last month" }) {
+  return (
+    <article className="metric-card">
+      <div className="metric-card-top"><span>{label}</span></div>
+      <strong>{value}</strong>
+      <small>{trend}{comparisonText ? <span>{comparisonText}</span> : null}</small>
+    </article>
+  );
 }
 
 function RevenueChart({ range, revenue = [] }) {
@@ -1551,7 +1884,7 @@ function RevenueChart({ range, revenue = [] }) {
     return `${x},${y}`;
   }).join(" ");
   const fillPath = points ? `M${points.replaceAll(" ", " L")} L405 146 L0 146 Z` : "";
-  return <div className="revenue-chart"><div className="chart-y-labels"><span>{formatCurrency(Math.round(maxValue))}</span><span>{formatCurrency(Math.round(maxValue * .66))}</span><span>{formatCurrency(Math.round(maxValue * .33))}</span><span>{formatCurrency(0)}</span></div><svg aria-label={`Revenue overview, ${range}`} role="img" viewBox="0 0 405 146" preserveAspectRatio="none"><defs><linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#9b815f" stopOpacity=".23" /><stop offset="100%" stopColor="#9b815f" stopOpacity="0" /></linearGradient></defs>{points && <><path d={fillPath} fill="url(#revenue-fill)" /><polyline fill="none" points={points} stroke="#8f7757" strokeWidth="2" vectorEffect="non-scaling-stroke" />{points.split(" ").map((point) => { const [cx, cy] = point.split(","); return <circle cx={cx} cy={cy} fill="#f8f7f4" key={point} r="3" stroke="#8f7757" strokeWidth="2" />; })}</>}</svg><div className="chart-x-labels">{revenue.map((item, index) => <span key={`${item.label}-${index}`}>{item.label}</span>)}</div></div>;
+  return <div className="revenue-chart"><div className="chart-y-labels"><span>{formatCurrency(Math.round(maxValue))}</span><span>{formatCurrency(Math.round(maxValue * .66))}</span><span>{formatCurrency(Math.round(maxValue * .33))}</span><span>{formatCurrency(0)}</span></div><svg aria-label={`Revenue overview, ${range}`} role="img" viewBox="0 0 405 146" preserveAspectRatio="none"><defs><linearGradient id="revenue-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#2f5d55" stopOpacity=".23" /><stop offset="100%" stopColor="#2f5d55" stopOpacity="0" /></linearGradient></defs>{points && <><path d={fillPath} fill="url(#revenue-fill)" /><polyline fill="none" points={points} stroke="#2f5d55" strokeWidth="2" vectorEffect="non-scaling-stroke" />{points.split(" ").map((point) => { const [cx, cy] = point.split(","); return <circle cx={cx} cy={cy} fill="#f8f7f4" key={point} r="3" stroke="#2f5d55" strokeWidth="2" />; })}</>}</svg><div className="chart-x-labels">{revenue.map((item, index) => <span key={`${item.label}-${index}`}>{item.label}</span>)}</div></div>;
 }
 
 function OwnerAccess({ navigate }) {
@@ -1584,129 +1917,146 @@ function OwnerAccess({ navigate }) {
   }
 
   if (status === "loading" && user?.role === "owner") {
-    return <main className="flowstep-owner-auth-page" aria-live="polite"><div className="flowstep-owner-auth-card"><p>Checking owner access…</p></div></main>;
+    return <main className="flowstep-owner-auth-page flowstep-owner-auth-page--checking" aria-live="polite"><div className="flowstep-owner-auth-card"><p>Checking owner access…</p></div></main>;
   }
 
   return (
     <main className="flowstep-owner-auth-page">
-      <div className="flowstep-owner-auth-card">
-        <div className="flowstep-owner-header">
-          <a
-            className="flowstep-owner-wordmark"
-            href="/"
-            onClick={(event) => { event.preventDefault(); navigate("home"); }}
-            aria-label="AUREL storefront home"
-          >
-            AUREL
-          </a>
-          <span className="flowstep-owner-badge">Owner Workspace</span>
-          <h1 className="flowstep-owner-title">
-            {bootstrap ? "Create store admin" : "Welcome back"}
-          </h1>
-          <p className="flowstep-owner-sub">
-            {bootstrap
-              ? "One-time setup for the initial administrator account."
-              : "Sign in to manage your catalog, orders, and inventory."}
-          </p>
+      <aside className="owner-auth-brand" aria-label="FasGifts owner workspace">
+        <a
+          className="owner-auth-wordmark"
+          href="/"
+          onClick={(event) => { event.preventDefault(); navigate("home"); }}
+        >
+          FasGifts
+        </a>
+        <div className="owner-auth-brand-copy">
+          <p className="owner-auth-kicker">Owner workspace</p>
+          <h2>Run your store<br /><em>with clarity.</em></h2>
+          <p>Catalog, orders, inventory and customer insight in one calm, considered workspace.</p>
         </div>
+        <span className="owner-auth-meta">FasGifts / Store operations</span>
+      </aside>
+      <section className="owner-auth-panel">
+        <div className="flowstep-owner-auth-card">
+          <div className="flowstep-owner-header">
+            <a
+              className="flowstep-owner-wordmark"
+              href="/"
+              onClick={(event) => { event.preventDefault(); navigate("home"); }}
+              aria-label="FasGifts storefront home"
+            >
+              FasGifts
+            </a>
+            <span className="flowstep-owner-badge">Owner workspace</span>
+            <h1 className="flowstep-owner-title">
+              {bootstrap ? "Create store admin" : "Welcome back"}
+            </h1>
+            <p className="flowstep-owner-sub">
+              {bootstrap
+                ? "One-time setup for the initial administrator account."
+                : "Sign in to manage your catalog, orders, and inventory."}
+            </p>
+          </div>
 
-        <form className="flowstep-owner-form" onSubmit={submit}>
-          {bootstrap && (
+          <form className="flowstep-owner-form" onSubmit={submit}>
+            {bootstrap && (
+              <label className="flowstep-owner-field">
+                <span>Your name</span>
+                <input
+                  autoComplete="name"
+                  name="fullname"
+                  placeholder="Enter your full name"
+                  minLength={3}
+                  required
+                  className="flowstep-owner-input"
+                />
+              </label>
+            )}
+
             <label className="flowstep-owner-field">
-              <span>Your name</span>
+              <span>Email address</span>
               <input
-                autoComplete="name"
-                name="fullname"
-                placeholder="Maya Patel"
-                minLength={3}
+                autoComplete="email"
+                name="email"
+                placeholder="owner@example.com"
                 required
+                type="email"
                 className="flowstep-owner-input"
               />
             </label>
+
+            <label className="flowstep-owner-field">
+              <span>Password</span>
+              <div className="flowstep-owner-password-wrap">
+                <input
+                  autoComplete="current-password"
+                  minLength={8}
+                  name="password"
+                  placeholder="••••••••"
+                  required
+                  type={showPassword ? "text" : "password"}
+                  className="flowstep-owner-input"
+                />
+                <button
+                  type="button"
+                  className="flowstep-owner-show-pass-btn"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+            </label>
+
+            <button
+              className="flowstep-owner-submit-btn"
+              disabled={status === "loading"}
+              type="submit"
+            >
+              {status === "loading"
+                ? "Please wait…"
+                : bootstrap
+                ? "Create admin account"
+                : "Sign in to workspace"}{" "}
+              <Icon name="arrow" size={15} />
+            </button>
+          </form>
+
+          {(error || message) && (
+            <div className="flowstep-owner-alert" role="alert">
+              <span>{message || error}</span>
+            </div>
           )}
 
-          <label className="flowstep-owner-field">
-            <span>Email address</span>
-            <input
-              autoComplete="email"
-              name="email"
-              placeholder="owner@aurel.com"
-              required
-              type="email"
-              className="flowstep-owner-input"
-            />
-          </label>
+          <div className="flowstep-owner-footer-links">
+            <button
+              className="flowstep-owner-toggle-btn"
+              onClick={() => {
+                setBootstrap((value) => !value);
+                setMessage("");
+                dispatch(clearAuthError());
+              }}
+              type="button"
+            >
+              {bootstrap
+                ? "Already have an owner account? Sign in"
+                : "First local setup? Create the first admin"}
+            </button>
 
-          <label className="flowstep-owner-field">
-            <span>Password</span>
-            <div className="flowstep-owner-password-wrap">
-              <input
-                autoComplete="current-password"
-                minLength={8}
-                name="password"
-                placeholder="••••••••"
-                required
-                type={showPassword ? "text" : "password"}
-                className="flowstep-owner-input"
-              />
-              <button
-                type="button"
-                className="flowstep-owner-show-pass-btn"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-              >
-                {showPassword ? "Hide" : "Show"}
-              </button>
-            </div>
-          </label>
-
-          <button
-            className="flowstep-owner-submit-btn"
-            disabled={status === "loading"}
-            type="submit"
-          >
-            {status === "loading"
-              ? "Please wait…"
-              : bootstrap
-              ? "Create admin account"
-              : "Sign in to workspace"}{" "}
-            <Icon name="arrow" size={15} />
-          </button>
-        </form>
-
-        {(error || message) && (
-          <div className="flowstep-owner-alert" role="alert">
-            <span>{message || error}</span>
+            <a
+              className="flowstep-owner-back-link"
+              href="/"
+              onClick={(event) => {
+                event.preventDefault();
+                navigate("home");
+              }}
+            >
+              ← Return to customer store
+            </a>
           </div>
-        )}
-
-        <div className="flowstep-owner-footer-links">
-          <button
-            className="flowstep-owner-toggle-btn"
-            onClick={() => {
-              setBootstrap((value) => !value);
-              setMessage("");
-              dispatch(clearAuthError());
-            }}
-            type="button"
-          >
-            {bootstrap
-              ? "Already have an owner account? Sign in"
-              : "First local setup? Create the first admin"}
-          </button>
-
-          <a
-            className="flowstep-owner-back-link"
-            href="/"
-            onClick={(event) => {
-              event.preventDefault();
-              navigate("home");
-            }}
-          >
-            ← Return to customer store
-          </a>
         </div>
-      </div>
+      </section>
     </main>
   );
 }
@@ -1737,7 +2087,7 @@ function OwnerDashboard({ navigate, user, onLogout }) {
     const downloadUrl = URL.createObjectURL(new Blob([report], { type: "text/csv" }));
     const link = document.createElement("a");
     link.href = downloadUrl;
-    link.download = "aurel-store-report.csv";
+    link.download = "fasgifts-store-report.csv";
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -1748,12 +2098,12 @@ function OwnerDashboard({ navigate, user, onLogout }) {
     <OwnerShell page="/owner" navigate={navigate} user={user} onLogout={onLogout}>
       <PageTitle eyebrow="STORE OVERVIEW" title={`Good morning, ${user?.fullname?.split(" ")[0] || "there"}`} description="Live overview of your store." action={<div className="owner-title-actions"><Button onClick={exportReport}><Icon name="download" size={15} />Export report</Button><Button className="screen-button-dark" onClick={() => navigate("ownerProducts")}><Icon name="plus" size={15} />Add product</Button></div>} />
       {loadError && <p className="account-alert" role="alert">{loadError}</p>}
-      <div className="metrics-grid"><MetricCard icon="dollar" label="Net revenue" value={formatCurrency(Number(dashboard?.metrics.revenue || 0))} trend={`${range} total`} comparisonText="" /><MetricCard icon="cart" label="Orders" value={dashboard?.metrics.orders ?? "—"} trend={`${range} total`} comparisonText="" /><MetricCard icon="account" label="Customers" value={dashboard?.metrics.customers ?? "—"} trend="registered accounts" comparisonText="" /><MetricCard icon="boxes" label="Products" value={dashboard?.metrics.products ?? "—"} trend="active catalog" comparisonText="" /></div>
+      <div className="metrics-grid"><MetricCard icon="dollar" label="Net revenue" value={dashboard ? formatCurrency(Number(dashboard.metrics.revenue || 0)) : "—"} trend={`${range} total`} comparisonText="" /><MetricCard icon="cart" label="Orders" value={dashboard?.metrics.orders ?? "—"} trend={`${range} total`} comparisonText="" /><MetricCard icon="account" label="Customers" value={dashboard?.metrics.customers ?? "—"} trend="registered accounts" comparisonText="" /><MetricCard icon="boxes" label="Products" value={dashboard?.metrics.products ?? "—"} trend="active catalog" comparisonText="" /></div>
       <div className="analytics-grid">
-        <section className="admin-card revenue-card"><div className="admin-card-heading"><div><h2>Revenue overview</h2><p>Revenue performance over time</p></div><div className="chart-tabs">{["7 days", "30 days", "12 months"].map((item) => <button aria-pressed={range === item} className={range === item ? "is-active" : ""} key={item} onClick={() => setRange(item)} type="button">{item}</button>)}</div></div><RevenueChart range={range} revenue={dashboard?.revenue || []} /><div className="chart-legend"><span /><b>Revenue</b><small>INR</small></div></section>
+        <section className="admin-card revenue-card"><div className="admin-card-heading"><div><h2>Revenue overview</h2><p>Revenue performance over time</p></div><div className="chart-tabs">{["7 days", "30 days", "12 months"].map((item) => <button aria-pressed={range === item} className={range === item ? "is-active" : ""} key={item} onClick={() => setRange(item)} type="button">{item}</button>)}</div></div>{dashboard?.revenue?.length ? <RevenueChart range={range} revenue={dashboard.revenue} /> : <p className="chart-empty">{dashboard ? "No revenue data for this period yet." : "Loading revenue data…"}</p>}<div className="chart-legend"><span /><b>Revenue</b><small>INR</small></div></section>
         <section className="admin-card category-card"><div className="admin-card-heading"><div><h2>Top categories</h2><p>Share of total sales</p></div><span aria-hidden="true">···</span></div>{(dashboard?.categories || []).length ? dashboard.categories.map((item, index) => <div className="category-progress" key={item.name}><div><span><i className={`category-dot category-dot-${index % 4}`} />{item.name}</span><b>{item.share}%</b></div><span className="progress-track"><i style={{ width: `${item.share}%` }} /></span></div>) : <p>No sales data for this period yet.</p>}</section>
       </div>
-      <section className="admin-card recent-orders-card"><div className="admin-card-heading"><div><h2>Recent orders</h2><p>Your latest customer orders</p></div><button className="admin-link-button" onClick={() => navigate("ownerOrders")} type="button">View all <Icon name="chevronRight" size={14} /></button></div><div className="admin-table-scroll"><table className="admin-table"><thead><tr>{["Order", "Customer", "Date", "Amount", "Status"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{(dashboard?.recentOrders || []).map((order) => <tr key={order._id}><td><span className="order-number-dot" />{order.orderNumber}</td><td>{order.customer?.fullname || "Customer"}</td><td>{new Date(order.createdAt).toLocaleDateString()}</td><td>{formatCurrency(order.total)}</td><td className={`status-cell status-${order.status.toLowerCase()}`}>{order.status}</td></tr>)}{dashboard && !dashboard.recentOrders.length && <tr><td colSpan="5">No orders have been placed yet.</td></tr>}</tbody></table></div></section>
+      <section className="admin-card recent-orders-card"><div className="admin-card-heading"><div><h2>Recent orders</h2><p>Your latest customer orders</p></div><button className="admin-link-button" onClick={() => navigate("ownerOrders")} type="button">View all <Icon name="chevronRight" size={14} /></button></div><div className="admin-table-scroll"><table className="admin-table recent-orders-table"><thead><tr>{["Order", "Customer", "Date", "Amount", "Status"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{(dashboard?.recentOrders || []).map((order) => <tr key={order._id}><td><span className="order-number-dot" />{order.orderNumber}</td><td>{order.customer?.fullname || "Customer"}</td><td>{new Date(order.createdAt).toLocaleDateString()}</td><td>{formatCurrency(order.total)}</td><td className={`status-cell status-${order.status.toLowerCase()}`}>{order.status}</td></tr>)}{dashboard && !dashboard.recentOrders.length && <tr><td colSpan="5">No orders have been placed yet.</td></tr>}</tbody></table></div></section>
       <button className="low-stock-banner" onClick={() => navigate("ownerInventory")} type="button"><span className="alert-icon"><Icon name="alert" size={17} /></span><span><strong>{dashboard?.lowStock ?? "—"} products are low in stock</strong><small>Active products at or below their reorder point.</small></span><span className="low-stock-action">Review inventory <Icon name="arrow" size={14} /></span></button>
     </OwnerShell>
   );
@@ -2089,7 +2439,7 @@ function OwnerOrders({ navigate, user, onLogout }) {
       {error && <p className="account-alert" role="alert">{error}</p>}
       <section className="admin-card product-management-card">
         <div className="admin-table-scroll">
-          <table className="admin-table">
+          <table className="admin-table orders-table">
             <thead><tr>{["Order", "Customer", "Date", "Items", "Total", "Status", "Tracking"].map((item) => <th key={item}>{item}</th>)}</tr></thead>
             <tbody>
               {loading ? <tr><td colSpan="7">Loading orders…</td></tr> : orders.length ? orders.map((order) => (
@@ -2174,6 +2524,7 @@ function OwnerCustomers({ navigate, user, onLogout }) {
           <div className="admin-search">
             <Icon name="search" size={15} />
             <input
+              aria-label="Search customers"
               placeholder="Search by name or email…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -2181,7 +2532,7 @@ function OwnerCustomers({ navigate, user, onLogout }) {
           </div>
         </div>
         <div className="admin-table-scroll">
-          <table className="admin-table">
+          <table className="admin-table customers-table">
             <thead><tr>{["Customer", "Joined", "Orders", "Lifetime spend"].map((item) => <th key={item}>{item}</th>)}</tr></thead>
             <tbody>
               {loading ? <tr><td colSpan="4">Loading customers…</td></tr> : filteredCustomers.length ? filteredCustomers.map((customer) => (
@@ -2246,25 +2597,23 @@ function OwnerInventory({ navigate, user, onLogout }) {
         id: product._id,
         sku: product.sku || product._id.slice(-8).toUpperCase(),
         onHand: product.stock,
-        reserved: 0,
         reorder: product.reorderPoint ?? 10,
       }))))
       .catch((requestError) => setLoadError(requestError.message))
       .finally(() => setLoading(false));
   }, []);
   const filteredRows = rows.filter((row) => {
-    const available = row.onHand - row.reserved;
-    const status = row.onHand === 0 ? "Out of stock" : available <= row.reorder ? "Low stock" : "Healthy";
+    const status = row.onHand === 0 ? "Out of stock" : row.onHand <= row.reorder ? "Low stock" : "Healthy";
     return `${row.sku} ${row.name}`.toLowerCase().includes(search.toLowerCase()) && (category === "all" || row.category === category) && (stockStatus === "all" || status === stockStatus);
   });
   const outOfStock = rows.filter((row) => row.onHand === 0);
-  const lowStock = rows.filter((row) => row.onHand > 0 && row.onHand - row.reserved <= row.reorder);
+  const lowStock = rows.filter((row) => row.onHand > 0 && row.onHand <= row.reorder);
   const healthyStockCount = rows.length - lowStock.length - outOfStock.length;
   const stockPercentages = rows.length
     ? [healthyStockCount, lowStock.length, outOfStock.length].map((count) => Math.round((count / rows.length) * 100))
     : [0, 0, 0];
   const [healthyPercent, lowStockPercent, outOfStockPercent] = stockPercentages;
-  const stockGradient = `conic-gradient(#8d9a77 0 ${healthyPercent}%, #c3a77c ${healthyPercent}% ${healthyPercent + lowStockPercent}%, #d7a28e ${healthyPercent + lowStockPercent}% 100%)`;
+  const stockGradient = `conic-gradient(#2f5d55 0 ${healthyPercent}%, #c18a4e ${healthyPercent}% ${healthyPercent + lowStockPercent}%, #b5623c ${healthyPercent + lowStockPercent}% 100%)`;
 
   async function restock(row) {
     setRestockingId(row.id);
@@ -2290,10 +2639,33 @@ function OwnerInventory({ navigate, user, onLogout }) {
       <div className="inventory-alert"><span><Icon name="alert" size={18} /></span><div><strong>{lowStock.length} items need attention</strong><p>Restock these pieces before they go out of stock.</p></div><Button onClick={() => document.getElementById("inventory-table")?.scrollIntoView({ behavior: "smooth" })}>Review low stock <Icon name="arrow" size={14} /></Button></div>
       <div className="metrics-grid inventory-metrics"><MetricCard icon="dollar" label="Stock value" value={formatCurrency(rows.reduce((sum, row) => sum + row.onHand * row.price, 0))} trend="at retail price" comparisonText="" /><MetricCard icon="package" label="In stock" value={rows.reduce((sum, row) => sum + row.onHand, 0)} trend="units available" comparisonText="" /><MetricCard icon="alert" label="Low stock" value={lowStock.length} trend="restock alerts" comparisonText="" /><MetricCard icon="close" label="Out of stock" value={outOfStock.length} trend="products unavailable" comparisonText="" /></div>
       <div className="inventory-insights">
-        <section className="admin-card low-stock-card"><div className="admin-card-heading"><div><h2>Low stock alerts</h2><p>Pieces to replenish soon</p></div><span className="attention-count">{String(lowStock.length).padStart(2, "0")}</span></div>{loading ? <p>Loading inventory…</p> : lowStock.length ? lowStock.slice(0, 3).map((row, index) => { const left = row.onHand - row.reserved; return <div className="restock-row" key={row.sku}><span className={`restock-product-mark restock-mark-${index}`}><Icon name="package" size={16} /></span><span className="restock-product-copy"><strong>{row.name}</strong><small>{left} left <i className="restock-progress"><i style={{ width: `${Math.min(100, (left / Math.max(1, row.reorder)) * 100)}%` }} /></i></small></span><Button disabled={restockingId === row.id} onClick={() => restock(row)}>{restockingId === row.id ? "Updating…" : "Restock"}</Button></div>; }) : <p>No low-stock products right now.</p>}</section>
+        <section className="admin-card low-stock-card">
+          <div className="admin-card-heading">
+            <div><h2>Low stock alerts</h2><p>Pieces to replenish soon</p></div>
+            <span className="attention-count">{String(lowStock.length).padStart(2, "0")}</span>
+          </div>
+          {loading ? <p>Loading inventory…</p> : lowStock.length ? (
+            lowStock.slice(0, 3).map((row, index) => {
+              const left = row.onHand;
+              const progress = Math.min(100, (left / Math.max(1, row.reorder)) * 100);
+              return (
+                <div className="restock-row" key={row.sku}>
+                  <span className={`restock-product-mark restock-mark-${index}`}><Icon name="package" size={16} /></span>
+                  <span className="restock-product-copy">
+                    <strong>{row.name}</strong>
+                    <small>{left} left <i className="restock-progress"><i style={{ width: `${progress}%` }} /></i></small>
+                  </span>
+                  <Button disabled={restockingId === row.id} onClick={() => restock(row)}>
+                    {restockingId === row.id ? "Updating…" : "Restock"}
+                  </Button>
+                </div>
+              );
+            })
+          ) : <p>No low-stock products right now.</p>}
+        </section>
         <section className="admin-card inventory-health"><div className="admin-card-heading"><div><h2>Inventory health</h2><p>A view across your collection</p></div></div><div className="health-chart-area"><div aria-label={`Inventory health: ${healthyPercent}% healthy, ${lowStockPercent}% low stock, ${outOfStockPercent}% out of stock`} className="health-donut" style={{ background: stockGradient }}><span><b>{rows.length}</b><small>products</small></span></div><div className="health-legend"><span><i />Healthy <b>{healthyPercent}%</b></span><span><i />Low stock <b>{lowStockPercent}%</b></span><span><i />Out of stock <b>{outOfStockPercent}%</b></span></div></div></section>
       </div>
-      <section className="admin-card inventory-table-card" id="inventory-table"><div className="admin-card-heading"><div><h2>All inventory</h2><p>Stock across every product</p></div></div><div className="product-management-toolbar"><label className="admin-search"><Icon name="search" size={16} /><input aria-label="Search SKU or product" onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU or product" value={search} /></label><select aria-label="Inventory category" onChange={(event) => setCategory(event.target.value)} value={category}><option value="all">All categories</option>{[...new Set(rows.map((row) => row.category))].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Stock status" onChange={(event) => setStockStatus(event.target.value)} value={stockStatus}><option value="all">All stock</option><option>Healthy</option><option>Low stock</option><option>Out of stock</option></select></div><div className="admin-table-scroll"><table className="admin-table inventory-table"><thead><tr>{["SKU", "Product", "On hand", "Reserved", "Available", "Reorder point", "Status"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan="7">Loading inventory…</td></tr> : filteredRows.length ? filteredRows.map((row) => { const available = row.onHand - row.reserved; const status = row.onHand === 0 ? "Out of stock" : available <= row.reorder ? "Low stock" : "Healthy"; return <tr key={row.sku}><td>{row.sku}</td><td><strong>{row.name}</strong></td><td>{row.onHand}</td><td>{row.reserved}</td><td><strong>{available}</strong></td><td>{row.reorder}</td><td><span className={`admin-status status-pill-${status.toLowerCase().replace(" ", "-")}`}><i />{status}</span></td></tr>; }) : <tr><td colSpan="7">No inventory matches these filters.</td></tr>}</tbody></table></div></section>
+      <section className="admin-card inventory-table-card" id="inventory-table"><div className="admin-card-heading"><div><h2>All inventory</h2><p>Stock across every product</p></div></div><div className="product-management-toolbar"><label className="admin-search"><Icon name="search" size={16} /><input aria-label="Search SKU or product" onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU or product" value={search} /></label><select aria-label="Inventory category" onChange={(event) => setCategory(event.target.value)} value={category}><option value="all">All categories</option>{[...new Set(rows.map((row) => row.category))].map((item) => <option key={item}>{item}</option>)}</select><select aria-label="Stock status" onChange={(event) => setStockStatus(event.target.value)} value={stockStatus}><option value="all">All stock</option><option>Healthy</option><option>Low stock</option><option>Out of stock</option></select></div><div className="admin-table-scroll"><table className="admin-table inventory-table"><thead><tr>{["SKU", "Product", "On hand", "Reorder point", "Status"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan="5">Loading inventory…</td></tr> : filteredRows.length ? filteredRows.map((row) => { const status = row.onHand === 0 ? "Out of stock" : row.onHand <= row.reorder ? "Low stock" : "Healthy"; return <tr key={row.sku}><td>{row.sku}</td><td><strong>{row.name}</strong></td><td><strong>{row.onHand}</strong></td><td>{row.reorder}</td><td><span className={`admin-status status-pill-${status.toLowerCase().replace(" ", "-")}`}><i />{status}</span></td></tr>; }) : <tr><td colSpan="5">No inventory matches these filters.</td></tr>}</tbody></table></div></section>
       {toast && <div className="inventory-toast" role="status"><Icon name="check" size={15} />Inventory updated successfully.<button aria-label="Dismiss notification" onClick={() => setToast(false)} type="button"><Icon name="close" size={13} /></button></div>}
     </OwnerShell>
   );
@@ -2302,15 +2674,18 @@ function OwnerInventory({ navigate, user, onLogout }) {
 export default function ScreenPages({
   page,
   bag,
+  checkoutItems,
   changeQuantity,
   removeFromBag,
   addToBag,
+  buyNow,
   favorites,
   toggleFavorite,
   onLogout,
   onOrderPlaced,
   products = [],
   product,
+  catalogStatus = "live",
   navigate,
 }) {
   const auth = useSelector((state) => state.auth);
@@ -2345,10 +2720,12 @@ export default function ScreenPages({
         ? <AnalyticsDenied navigate={navigate} user={auth.user} />
         : <OwnerAccess navigate={navigate} />;
   const routes = {
-    product: <ProductDetails key={product?.id} addToBag={addToBag} catalogProduct={product} favorites={favorites} navigate={navigate} products={products} toggleFavorite={toggleFavorite} />,
-    cart: <ShoppingCart addToBag={addToBag} bag={bag} changeQuantity={changeQuantity} navigate={navigate} products={products} removeFromBag={removeFromBag} />,
-    checkout: <Checkout bag={bag} navigate={navigate} onOrderPlaced={onOrderPlaced} />,
+    product: <ProductDetails key={product?.id} addToBag={addToBag} buyNow={buyNow} catalogProduct={product} catalogStatus={catalogStatus} favorites={favorites} navigate={navigate} products={products} toggleFavorite={toggleFavorite} />,
+    cart: <ShoppingCart addToBag={addToBag} bag={bag} catalogStatus={catalogStatus} changeQuantity={changeQuantity} navigate={navigate} products={products} removeFromBag={removeFromBag} />,
+    checkout: <Checkout bag={bag} catalogStatus={catalogStatus} checkoutItems={checkoutItems} navigate={navigate} onOrderPlaced={onOrderPlaced} />,
     account: <AccountAccess navigate={navigate} />,
+    resetPassword: <PasswordResetAccess navigate={navigate} />,
+    policies: <StorePolicies navigate={navigate} />,
     profile: <CustomerProfile addToBag={addToBag} favorites={favorites} navigate={navigate} onLogout={onLogout} products={products} toggleFavorite={toggleFavorite} />,
     owner: ownerEntry,
     ownerAnalytics,

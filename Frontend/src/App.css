@@ -27,11 +27,11 @@ button {
 }
 
 .announcement span {
-  color: #c3a888;
+  color: #a7c8c3;
 }
 
 /* ============================================================
-   AUREL STOREFRONT - FLOWSTEP DESIGN SYSTEM (MODERN LUXURY)
+   FASGIFTS STOREFRONT - GIFTING DESIGN SYSTEM
    ============================================================ */
 
 .site-header {
@@ -59,9 +59,9 @@ button {
 
 .wordmark {
   flex-shrink: 0;
-  font-size: 24px;
+  font-size: 21px;
   font-weight: 600;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.1em;
   color: var(--foreground);
   text-decoration: none;
 }
@@ -300,7 +300,7 @@ button {
 }
 
 .hero-secondary-link:hover {
-  color: #aa7f55;
+  color: #557e78;
 }
 
 .hero-trust-text {
@@ -815,15 +815,25 @@ button {
 }
 
 .footer-brand {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 600;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.1em;
   color: var(--foreground);
   text-decoration: none;
 }
 
 .footer-tagline {
   color: var(--muted-foreground);
+}
+
+.footer-policy-link {
+  color: var(--muted-foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-policy-link:hover {
+  color: var(--foreground);
 }
 
 .footer-copy {
@@ -1595,7 +1605,7 @@ button {
 }
 
 .listing-select-wrap select:focus-visible {
-  outline: 2px solid #aa7f55;
+  outline: 2px solid #557e78;
   outline-offset: 2px;
 }
 

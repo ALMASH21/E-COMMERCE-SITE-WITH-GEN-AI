@@ -36,7 +36,6 @@ export function toCatalogProduct(product) {
   return {
     ...product,
     id: product._id,
-    rating: product.rating || "4.8",
     image: product.image || "",
     alt: product.name,
     inStock: product.stock > 0,

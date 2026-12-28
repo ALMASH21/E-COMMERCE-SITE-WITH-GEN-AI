@@ -1,4 +1,4 @@
-process.env.JWT_SECRET = "analytics-test-secret";
+process.env.JWT_SECRET = "analytics-test-secret-at-least-32-characters-long";
 
 const assert = require("node:assert/strict");
 const test = require("node:test");

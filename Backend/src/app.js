@@ -3,11 +3,13 @@ require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
 const express = require("express");
 const cookieParser = require("cookie-parser");
+const helmet = require("helmet");
 
 const ownersRouter = require("./routes/ownersRouter");
 const productsRouter = require("./routes/productsRouter");
 const usersRouter = require("./routes/usersRouter");
 const ordersRouter = require("./routes/ordersRouter");
+const paymentsRouter = require("./routes/paymentsRouter");
 const activityRouter = require("./routes/activityRouter");
 const assistantRouter = require("./routes/assistantRouter");
 const analyticsRouter = require("./routes/analyticsRouter");
@@ -15,14 +17,27 @@ const authController = require("./controllers/auth.controller");
 
 const app = express();
 
-// Enable CORS with credentials for local dev and frontend clients
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use(helmet());
+
+const configuredOrigins = [
+    process.env.FRONTEND_URL,
+    ...(process.env.CORS_ORIGINS || "").split(",").map((origin) => origin.trim()),
+].filter(Boolean).map((origin) => origin.replace(/\/$/, ""));
+
+// Exact-origin CORS with credentials. Do not reflect an arbitrary Origin.
 app.use((req, res, next) => {
-    const origin = req.headers.origin;
-    if (origin) {
+    const origin = req.get("origin");
+    const allowedOrigin = origin && configuredOrigins.includes(origin);
+    if (origin && allowedOrigin) {
         res.setHeader("Access-Control-Allow-Origin", origin);
         res.setHeader("Access-Control-Allow-Credentials", "true");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
         res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    }
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method) && origin && !allowedOrigin) {
+        return res.status(403).json({ message: "Origin is not allowed." });
     }
     if (req.method === "OPTIONS") {
         return res.sendStatus(204);
@@ -45,6 +60,7 @@ app.use("/owners", ownersRouter);
 app.use("/users", usersRouter);
 app.use("/products", productsRouter);
 app.use("/orders", ordersRouter);
+app.use("/payments", paymentsRouter);
 app.use("/activity", activityRouter);
 app.use("/assistant", assistantRouter);
 app.use("/analytics", analyticsRouter);

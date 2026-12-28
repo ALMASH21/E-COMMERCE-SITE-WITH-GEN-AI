@@ -54,7 +54,7 @@ router.post(
                 };
             });
             const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
-            const discount = req.body.promotionCode?.toUpperCase() === "AUREL10" ? subtotal * 0.1 : 0;
+            const discount = req.body.promotionCode?.toUpperCase() === "FASGIFTS10" ? subtotal * 0.1 : 0;
             const shippingMethod = req.body.shippingMethod || "standard";
             const shipping = shippingMethod === "express" ? 18 : 0;
             const tax = (subtotal - discount) * 0.08;

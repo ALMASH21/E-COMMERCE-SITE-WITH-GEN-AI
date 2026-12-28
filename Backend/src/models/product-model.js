@@ -52,6 +52,8 @@ const productSchema = new mongoose.Schema({
     bgcolor: String,
     panelcolor: String,
     textcolor: String,
+    // Cloudinary public id for images uploaded to cloud storage (null for URLs / inline data URLs).
+    imagePublicId: { type: String, default: null },
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "owner",

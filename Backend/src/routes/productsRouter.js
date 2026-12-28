@@ -1,6 +1,7 @@
 const express = require("express");
 const { body, param } = require("express-validator");
 const productModel = require("../models/product-model");
+const { storeProductImage } = require("../services/cloudinary.service");
 const { authUser, authorizeRoles } = require("../middlewares/isLoggedIn");
 const validateRequest = require("../middlewares/validateRequest");
 
@@ -54,8 +55,10 @@ router.post(
     validateRequest,
     async (req, res, next) => {
         try {
+            const storedImage = await storeProductImage(req.body.image);
             const product = await productModel.create({
-                image: req.body.image,
+                image: storedImage.url,
+                imagePublicId: storedImage.publicId,
                 name: req.body.name,
                 category: req.body.category,
                 price: req.body.price,

@@ -61,7 +61,7 @@ function fallbackAnswer(rows, table) {
 
 function buildSystemPrompt() {
     return [
-        "You are the analytics assistant for the AUREL store owner.",
+        "You are the analytics assistant for the FasGifts store owner.",
         "You receive the exact rows returned by a read-only MongoDB query.",
         "Answer using ONLY those rows. Never invent numbers, products, customers, dates or trends.",
         "All money values are Indian rupees (INR). Use the ₹ symbol.",

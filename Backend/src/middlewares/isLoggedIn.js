@@ -13,10 +13,10 @@ async function authUser(req, res, next) {
     if (!token) {
         return res.status(401).json({ message: "Authentication is required." });
     }
-    const jwtSecret = process.env.JWT_SECRET || (process.env.NODE_ENV !== "production" ? "development-jwt-secret-key-aurel-2025" : null);
-    if (!jwtSecret) {
-        const error = new Error("JWT_SECRET must be configured before authentication can be used.");
-        error.status = 500;
+    const jwtSecret = process.env.JWT_SECRET;
+    if (!jwtSecret || (/development|aurel-2025|secret-key/i.test(jwtSecret) && process.env.NODE_ENV !== "test") || (process.env.NODE_ENV !== "test" && jwtSecret.length < 32)) {
+        const error = new Error("JWT_SECRET must be a strong, production-configured secret.");
+        error.status = process.env.NODE_ENV === "production" ? 500 : 401;
         return next(error);
     }
 

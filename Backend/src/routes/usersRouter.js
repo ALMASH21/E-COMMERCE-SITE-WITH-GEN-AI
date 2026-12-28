@@ -6,13 +6,16 @@ const validateRequest = require("../middlewares/validateRequest");
 const authValidators = require("../validators/auth.validators");
 const productModel = require("../models/product-model");
 const userMemoryModel = require("../models/user-memory-model");
+const authRateLimit = require("../middlewares/authRateLimit");
 
 const router = express.Router();
 
 // Customer authentication endpoints; role assignment is intentionally not accepted here.
-router.post("/register", authValidators.register, validateRequest, authController.register);
-router.post("/login", authValidators.login, validateRequest, authController.loginCustomer);
+router.post("/register", authRateLimit, authValidators.register, validateRequest, authController.register);
+router.post("/login", authRateLimit, authValidators.login, validateRequest, authController.loginCustomer);
 router.post("/logout", authController.logout);
+router.post("/forgot-password", authRateLimit, authController.forgotPassword);
+router.post("/reset-password", authRateLimit, authController.resetPassword);
 router.get("/profile", authUser, authController.getProfile);
 
 // Google OAuth 2.0 endpoints

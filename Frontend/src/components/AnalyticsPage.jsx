@@ -110,7 +110,7 @@ export function AnalyticsDenied({ navigate, user }) {
           Only the store owner can open the AI Data Analyst.
         </p>
         <div className="analytics-ai-denied-actions">
-          <button onClick={() => navigate("owner")} type="button">Back to dashboard</button>
+          <button onClick={() => navigate("owner")} type="button">{user?.role === "admin" ? "Back to dashboard" : "Owner sign in"}</button>
           <button className="analytics-ai-denied-secondary" onClick={() => navigate("home")} type="button">View store</button>
         </div>
       </div>
@@ -158,12 +158,6 @@ export default function AnalyticsPage({ navigate, user }) {
     })();
   }, [loadStatus, loadSuggestions]);
 
-  const modelState = status?.model?.state || "initializing";
-  useEffect(() => {
-    if (modelState === "ready" || modelState === "unavailable" || modelState === "error") return undefined;
-    const timer = setInterval(loadStatus, 5000);
-    return () => clearInterval(timer);
-  }, [loadStatus, modelState]);
 
   async function runQuestion(text) {
     const trimmed = String(text || "").trim();
@@ -219,6 +213,7 @@ export default function AnalyticsPage({ navigate, user }) {
     inputRef.current?.focus();
   }
 
+  const modelState = status?.model?.state || "initializing";
   const tone = statusTone(modelState);
   const statusLabel = STATE_COPY[modelState] || "Checking the model";
 

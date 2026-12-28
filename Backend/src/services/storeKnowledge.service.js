@@ -1,24 +1,31 @@
 const documents = [
     {
-        id: "storefront-shipping",
-        title: "Shipping statement shown on product pages",
-        source: "Frontend/src/ScreenPages.jsx",
-        text: "The product page currently states: Complimentary shipping over ₹150.",
+        id: "shipping-policy",
+        title: "Shipping policy",
+        source: "FasGifts Store Policies page",
+        text: "Standard shipping is complimentary on every order with no minimum spend. Express shipping costs ₹18. Checkout estimates standard delivery at 3–5 business days and express delivery at 1–2 business days.",
         topics: ["shipping", "delivery", "cost", "free"],
     },
     {
-        id: "checkout-shipping",
-        title: "Shipping amounts calculated by checkout",
-        source: "Backend/src/routes/ordersRouter.js",
-        text: "The checkout implementation currently charges ₹0 for standard shipping and ₹18 for express shipping. It does not enforce a ₹150 free-shipping threshold. This conflicts with the product-page statement; the applicable policy is unverified.",
-        topics: ["shipping", "delivery", "cost", "free"],
-    },
-    {
-        id: "storefront-returns",
-        title: "Returns statement shown on product pages",
-        source: "Frontend/src/ScreenPages.jsx",
-        text: "The product page currently states: Returns accepted within 30 days of delivery. The store data does not specify eligibility exclusions, refund timing, or the return process.",
+        id: "returns-refunds-policy",
+        title: "Returns and refunds policy",
+        source: "FasGifts Store Policies page",
+        text: "Return requests are accepted within 30 days of delivery for unused items in their original packaging. Returns are reviewed manually. This demo does not collect or process payments, so refunds are not automatic and are handled manually after review; no refund timing is promised.",
         topics: ["return", "refund", "exchange"],
+    },
+    {
+        id: "warranty-policy",
+        title: "Warranty policy",
+        source: "FasGifts Store Policies page",
+        text: "A warranty applies only when its duration and coverage are explicitly stated on that product's listing. Otherwise, no additional store warranty is promised.",
+        topics: ["warranty", "guarantee", "coverage"],
+    },
+    {
+        id: "support-contact",
+        title: "Customer support contact",
+        source: "FasGifts Store Policies page",
+        text: "FasGifts has not published an official customer-support email address or phone number. Do not invent or guess contact details.",
+        topics: ["support", "contact", "help"],
     },
 ];
 
