@@ -2,6 +2,76 @@
   command = "npm run build"
   publish = "dist"
 
+# Proxy API + Google OAuth routes through the Netlify origin so the session
+# cookie is first-party (netlify.app) instead of cross-site (railway.app).
+# Third-party cookie blocking in browsers drops the cookie on cross-site fetch
+# even when it is SameSite=None; Secure, which caused /users/profile 401.
+[[redirects]]
+  from = "/auth/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/auth/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/users/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/users/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/owners/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/owners/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/products"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/products"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/products/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/products/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/orders"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/orders"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/orders/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/orders/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/payments/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/payments/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/activity/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/activity/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/assistant/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/assistant/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/analytics/*"
+  to = "https://e-commerce-backend-production-14681107.up.railway.app/analytics/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
