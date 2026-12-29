@@ -1,5 +1,7 @@
 # FasGifts
 
+**Live Demo:** [fasgifts-almash.netlify.app](https://fasgifts-almash.netlify.app)
+
 **FasGifts** is a MERN-stack e-commerce application with a customer gift storefront, an owner workspace, an AI shopping advisor, and a self-hosted, owner-only AI data analyst.
 
 Customers can browse and search gifts, manage a wishlist and bag, place orders, track shipments, and ask a Gemini-powered shopping assistant for product advice. Owners can manage the catalog and inventory, update orders and shipment tracking, monitor store metrics, and ask natural-language questions about real MongoDB data using a local Ollama/Qwen model.
